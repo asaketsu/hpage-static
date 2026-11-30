@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>门禁协议化与抽象层减法-复杂度守恒</title>
+
+<meta property="og:title" content="门禁协议化与抽象层减法-复杂度守恒" />
+<meta property="og:type" content="article" />
+<meta property="og:description" content="笔记 | tech-blue" />
+<meta property="og:image" content="https://hpage.top/homepage/covers/tech-blue.png" />
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+SC:wght@400..700&family=Noto+Serif+SC:wght@400..700&family=Space+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=DM+Sans:wght@400..700&family=Outfit:wght@400..700&family=Nunito:wght@400..700&family=Merriweather:wght@400..700&family=Playfair+Display:wght@400..700&family=Source+Sans+3:wght@400..700&family=Source+Serif+4:ital,wght@0,400..700;1,400..700&family=Fira+Code:wght@400..600&display=swap');
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Inter', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  line-height: 1.85;
+  font-weight: 450;
+  color: #1e293b;
+  background: #f0f4ff;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.75em;
+  font-weight: 700;
+  color: #1e1b4b;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0.6em;
+}
+
+/* ═══ 标题正式化（2026-08-19）：衬线字体+紧凑字距+适度收紧行高 ═══ */
+h1 {
+  font-family: 'Noto Serif SC', 'Source Serif 4', Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  font-size: 1.6em;
+}
+
+/* ═══ tag 行（2026-08-19）：原首行 #tag 被误解析为 h1，现降级为小号 chips ═══ */
+.tag-line {
+  font-size: 0.78em;
+  line-height: 2.1;
+  margin: 0 0 0.8em 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 10px;
+  background: #f1f0ff;
+  color: #7c3aed;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  font-size: 0.92em;
+  line-height: 1.7;
+  border: 1px solid #7c3aed30;
+}
+
+/* ═══ 生成日期徽标（2026-08-19）：tag 行下方 ═══ */
+.note-date {
+  font-size: 0.75em;
+  color: #1e293b88;
+  margin: -0.4em 0 1.2em 0;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.02em;
+}
+
+h2 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.35em;
+  font-weight: 600;
+  color: #1e1b4b;
+  margin-top: 1.8em;
+  margin-bottom: 0.5em;
+  border-bottom: 1px solid #e0e7ff;
+  padding-bottom: 6px;
+}
+
+h3 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.12em;
+  font-weight: 600;
+  color: #1e1b4bcc;
+  margin-top: 1.4em;
+}
+
+h4 {
+  font-size: 1em;
+  font-weight: 600;
+  color: #1e1b4baa;
+}
+
+a {
+  color: #6d28d9;
+  text-decoration: none;
+  border-bottom: 1px solid #6d28d930;
+  transition: border-color 0.2s;
+}
+
+a:hover {
+  border-bottom-color: #6d28d9;
+}
+
+code {
+  background: #f1f0ff;
+  color: #7c3aed;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+}
+
+pre {
+  background: #1e1b4b;
+  color: #e0e7ff;
+  border: none;
+  padding: 20px 24px;
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.6;
+  font-size: 0.88em;
+  margin: 1.2em 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+blockquote {
+  border-left: 4px solid #7c3aed;
+  margin: 1.2em 0;
+  padding: 12px 20px;
+  color: #1e293bcc;
+  background: #ede9fe;
+  border-radius: 0 6px 6px 0;
+}
+
+/* ═══ 首块引用=元信息块：字号0.75em对齐日期徽标，日期并入末行（2026-08-20）═══ */
+body > blockquote:first-of-type {
+  font-size: 0.75em;
+  font-style: normal;
+  line-height: 1.7;
+  padding: 8px 16px;
+  margin: 0.6em 0 1.2em 0;
+  opacity: 0.92;
+}
+body > blockquote:first-of-type p { margin: 0.15em 0; }
+body > blockquote:first-of-type .meta-date {
+  font-size: 1em;
+  color: #1e293b88;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  letter-spacing: 0.02em;
+  margin: 0.5em 0 0 0;
+}
+
+/* ═══ 有序列表：点缀色序号（Punk微排风）— 数字徽章替代默认数字 ═══ */
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: 2em;
+  margin-bottom: 0.4em;
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #7c3aed;
+  background: #7c3aed18;
+  border-radius: 999px;
+}
+
+/* ═══ checkbox 任务清单：方框可视化（配合 md2html_batch 的 [ ]→checkbox 转换） ═══ */
+input[type="checkbox"] {
+  accent-color: #7c3aed;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.45em;
+  flex-shrink: 0;
+}
+li:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  padding-left: 0;
+  margin-left: 0;
+}
+li:has(> input[type="checkbox"]) input {
+  margin-top: 0.42em;
+}
+
+/* ═══ 图片叙事：图片属于文章叙事的一部分，配呼吸空间 ═══ */
+img {
+  display: block;
+  margin: 1.5em auto;
+  max-width: 100%;
+  border-radius: 8px;
+}
+figure {
+  margin: 1.6em 0;
+}
+
+/* ═══ 代码块 macOS 窗口（Punk微排风）：主题色底 + 红黄绿三点 ═══ */
+pre {
+  position: relative;
+  padding-top: 30px;
+  border-radius: 10px;
+}
+pre::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: 20px 0 0 #febc2e, 40px 0 0 #28c840;
+}
+
+/* ═══ 删除线：失效内容标记（Punk微排） ═══ */
+del {
+  color: #1e293b88;
+  text-decoration-color: #7c3aedaa;
+}
+
+/* ═══ 列表悬挂缩进（修复长文本换行顶格）：适配移动端 + Punk微排序号风 ═══ */
+ul, ol {
+  padding-left: max(1em, min(1.5em, calc((100vw - 320px) * 0.05)));
+}
+li {
+  padding-right: 0.5em;
+  line-height: 1.65;
+}
+li > ul, li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0.3em;
+}
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0 !important;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: max(1.6em, calc((100vw - 320px) * 0.1));
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: clamp(0.7em, 2.5vw, 0.78em);
+  font-weight: 600;
+  color: #7c3aed;
+  background: #7c3aed18;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* ═══ table：样式化（2026-08-14 修复——曾误设 display:none 导致所有笔记表格隐形） ═══ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.4em 0;
+  font-size: 0.92em;
+  line-height: 1.55;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #e0e7ff;
+  border-radius: 6px;
+  font-feature-settings: 'tnum' 1, 'liga' 0;
+}
+th, td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid #e0e7ff;
+  display: table-cell;
+}
+th {
+  background: #ede9fe;
+  font-weight: 600;
+  color: #7c3aed;
+  border-bottom: 2px solid #7c3aed;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #ede9fe80; }
+
+img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 8px 0;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: #e0e7ff;
+  margin: 2.5em 0;
+}
+
+ul, ol {
+  padding-left: 1.6em;
+}
+
+li { margin-bottom: 4px; }
+
+strong { color: #1e1b4b; }
+
+
+
+/* 响应式 */
+@media (max-width: 640px) {
+  body { padding: 20px 16px; }
+  h1 { font-size: 1.45em; }
+  h2 { font-size: 1.2em; }
+  pre { padding: 14px 16px; font-size: 0.82em; }
+}
+
+/* 打印优化 */
+@media print {
+  body { background: white; color: black; max-width: 100%; }
+  pre { border: 1px solid #ddd; box-shadow: none; }
+  a { color: #333; border-bottom: none; }
+}
+</style>
+</head>
+<body><!--HPGATE--><script>(function(){
+"use strict";
+if(location.hostname!=="hpage.top"&&location.hostname!=="www.hpage.top")return;
+var S="25b2c244d2406b3ba7a2d9a885b29392",H="63ff3da78c281ed6a51bd4e525de71a2e46012464e9874ca013b3189cbf63730",I=600000,K="hpgate_v2",TTL=600000,bc=null;
+try{bc=new BroadcastChannel("hpgate_bc")}catch(e){}
+try{localStorage.removeItem(K)}catch(e){}
+function load(){try{var v=JSON.parse(sessionStorage.getItem(K)||"null");if(v&&v.h===H&&typeof v.t==="number"&&Date.now()-v.t<TTL)return v}catch(e){}return null}
+function save(t){try{sessionStorage.setItem(K,JSON.stringify({h:H,t:t}))}catch(e){}}
+function drop(){try{sessionStorage.removeItem(K)}catch(e){}}
+function relock(){drop();location.replace(location.pathname+"?_g="+Date.now())}
+function unlockedState(){
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if(d.q===1){var v=load();if(v){try{bc.postMessage({a:1,h:H,t:v.t})}catch(e){}}}};
+function chk(){
+var v=load();
+if(!v){relock();return}
+fetch(location.pathname+"?_g="+Date.now(),{cache:"no-store"})
+.then(function(r){return r.text()})
+.then(function(t){
+var m=t.match(/H="([0-9a-f]{64})"/);
+if(!m||m[1]!==H)relock();
+}).catch(function(){});
+}
+setInterval(chk,60000);
+window.__hpgateCheck=chk;
+}
+var ok=!!load();
+if(ok){unlockedState();return}
+var st=document.createElement("style");
+st.id="hpgate-style";
+st.textContent="body>*:not(#hpgate){display:none!important}body{overflow:hidden!important;background:#0d1020!important}";
+document.head.appendChild(st);
+var o=null,pw=null,err=null,go=null,pending=null;
+function showGate(){
+pending=null;
+o=document.createElement("div");
+o.id="hpgate";
+o.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 50% 40%,#1b2140 0%,#0d1020 60%,#090b16 100%);font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;";
+o.innerHTML='<div style="width:min(360px,86vw);padding:40px 36px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.5);text-align:center;">'
++'<div style="font-size:34px;margin-bottom:10px;">🔐</div>'
++'<div style="color:#e8eaf6;font-size:17px;font-weight:600;letter-spacing:.5px;margin-bottom:22px;">私有知识库 · 访问验证</div>'
++'<input id="hpgate-pw" type="password" autocomplete="off" placeholder="请输入访问密码" style="width:100%;box-sizing:border-box;padding:12px 14px;font-size:16px;color:#e8eaf6;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:10px;outline:none;" />'
++'<div id="hpgate-err" style="color:#ff8a8a;font-size:13px;height:18px;margin:8px 0 2px;"></div>'
++'<button id="hpgate-go" style="width:100%;padding:12px;font-size:15px;font-weight:600;color:#fff;background:linear-gradient(135deg,#5b6ee8,#7c4de8);border:none;border-radius:10px;cursor:pointer;">进入</button>'
++'</div>';
+(document.body||document.documentElement).appendChild(o);
+pw=o.querySelector("#hpgate-pw");err=o.querySelector("#hpgate-err");go=o.querySelector("#hpgate-go");
+go.addEventListener("click",unlock);
+pw.addEventListener("keydown",function(e){if(e.key==="Enter")unlock()});
+setTimeout(function(){try{pw.focus()}catch(e){}},50);
+}
+function pass(broadcast,adoptT){
+var t=adoptT||Date.now();
+save(t);
+if(broadcast&&bc){try{bc.postMessage({u:1,h:H,t:t})}catch(e){}}
+if(pending){try{clearTimeout(pending)}catch(e){}pending=null}
+if(st){st.remove()}
+if(o){o.remove()}
+unlockedState();
+}
+function unlock(){
+var v=pw.value;
+if(!v)return;
+err.textContent="";
+if(!(window.crypto&&crypto.subtle&&window.TextEncoder)){err.textContent="当前环境不支持安全验证，请用 HTTPS 访问";return}
+crypto.subtle.importKey("raw",new TextEncoder().encode(v),{name:"PBKDF2"},false,["deriveBits"]).then(function(k){
+return crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new TextEncoder().encode(S),iterations:I},k,256);
+}).then(function(d){
+var h=Array.prototype.map.call(new Uint8Array(d),function(b){return("0"+b.toString(16)).slice(-2)}).join("");
+if(h===H)pass(true);
+else{err.textContent="密码不正确，请重试";pw.value="";pw.focus()}
+}).catch(function(){err.textContent="验证失败，请重试"});
+}
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if((d.a===1||d.u===1)&&d.h===H&&typeof d.t==="number"&&Date.now()-d.t<TTL)pass(false,d.t)};
+if(bc){try{bc.postMessage({q:1})}catch(e){}}
+if(bc){pending=setTimeout(showGate,300)}else{showGate()}
+})();
+</script><!--/HPGATE-->
+<h1 id="w48">门禁协议化与抽象层减法：外部文献对 W48 命题的验证与"复杂度守恒"机制</h1>
+<blockquote>
+<p>探索日期 2026-11-30 | 兴趣等级 L2 | 来源 6 篇深度信源（3 学术论文 + 2 工程评测 + 1 生态综述） | 前序笔记 <code>notes/2026-11-30-周综合-门禁协议化与抽象层减法-W48.md</code>、<code>explore/2026-11-30-确定性分层与壁垒迁移-deterministic-layering.md</code></p>
+<p>本笔记性质：W48 周综合提出的双命题——"门禁协议化承载可靠性"与"抽象层减法/反过度工程"——<strong>首次外部文献交叉验证</strong>。W48 证据源自库内 20 篇笔记的五域收敛（自产证据链）；本次用三路独立学术信源 + 工程实测对照，检验命题是局部直觉还是行业级共识，并回答周综合标题预留的问题：<strong>两个方向相反的动作（门禁要加、抽象要减）为何同时成立</strong>。</p>
+
+<p class="meta-date">生成日期 2026-11-30</p></blockquote>
+<h2 id="4">核心发现（4 个）</h2>
+<h3 id="1-verification-as-an-architectural-layerarxiv-260931937-w48-1-gatejudgeguard-v1-v4">1. "Verification as an Architectural Layer"（arXiv 2609.31937）把 W48 收敛点 1 形式化为可测架构——gate/judge/guard 三分法 + V1-V4 四条件</h3>
+<p>这篇论文把软件工程 V-model 迁移到 LLM Agent：每个规格层级配一个专用验证器，<strong>确定性控制器强制执行每个裁决</strong>，拒绝会定位到引入错误的层级而非全盘重来。它给出的定义恰好是 W48"协议契约"的精确学术表述：</p>
+<ul>
+<li><strong>V1 外部性</strong>：裁决来自与产出者不同的组件——"模型自检"被明确判定为失效配置（引 Huang et al. 自检降准 + Zheng et al. 自检偏见实证）</li>
+<li><strong>V2 权威性</strong>：裁决是绑定强制执行的，不是"生成器可忽略的建议"</li>
+<li><strong>V3 配对性</strong>：每个验证器只查一个规格层级，拒绝即定位故障层级并限定重试范围</li>
+<li><strong>V4 有界终止</strong>：每层拒绝预算有限，耗尽即"named abstention"而非降级答案</li>
+</ul>
+<p>三个术语三分法直接可用于工程沟通：<strong>gate</strong> = 零成本确定性验证器（正则/集合测试/编译器/测试跑器）；<strong>judge</strong> = 只问 gate 无法回答的单一问题的模型调用，其权威来自控制器而非模型可靠性；<strong>guard</strong> = 循环控制而非正确性验证（是否重执行/如何截断观测），最容易与 gate 混淆。</p>
+<p><strong>试点实证（MuSiQue 四跳 + 8B 骨干）</strong>：无验证的两种配置 <strong>10 题全零</strong>——每次运行都跑到步数上限或 token 上限才死（ReAct 无法报告失败、只会耗尽）；有验证无规划的配置 <strong>8/10 答对、其余 abstain</strong>；9 次观测到的修正中 <strong>8 次由确定性 gate 以零边际成本完成</strong>。这给 W48 判断"该原则已进入实现定型阶段"补上了量化锚点：验证层的存在与否不是精度差异，是<strong>终止行为</strong>的差异。</p>
+<h3 id="2">2. 门禁协议化存在三级强度谱系，最高级已是"数学门禁"——与适航证据链同构</h3>
+<p>三路信源拼出一条递进的强度阶梯，每一级都是"LLM 只嵌判断点、裁决权外移"：</p>
+<table>
+<thead>
+<tr>
+<th>强度级</th>
+<th>机制</th>
+<th>实证</th>
+<th>来源</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>L1 结构门禁</td>
+<td>正则/schema/允许清单</td>
+<td>免费即时不可辩驳，"无聊但被低估"</td>
+<td>LangChain guardrails 文档转述</td>
+</tr>
+<tr>
+<td>L2 编译式策略门禁</td>
+<td>自然语言政策四遍编译为工具调用前确定性 gate</td>
+<td>tau-squared 航空域违规 <strong>66.3%→2.6%</strong>；银行域九个攻击族归零——"运行时不再做决定，没有概率留给攻击者推"</td>
+<td>NOMOS/PhantomByte</td>
+</tr>
+<tr>
+<td>L3 形式化门禁</td>
+<td>SMT 求解/SAT 检查/Lean 4 内核证明</td>
+<td>Lean-Agent Protocol 假设 LLM <strong>已被攻破</strong>，只保执行周边界：动作可执行 ⇔ 内核可证明合规，微秒级二值判定</td>
+<td>arXiv 2604.01483、2605.29251</td>
+</tr>
+</tbody>
+</table>
+<p>关键演进问题（门禁如何不僵化）由 <strong>VEPA</strong>（arXiv 2610.12813）回答：LLM 只负责<strong>提议</strong>策略补丁（修新失败、保旧行为的 Pareto 搜索），<strong>确定性验证器只接受结构有效无冲突的策略</strong>，证据不足的新规则不激活——"部署期对同一类型化事件的裁决永远是确定性可复现的"。这就是"LLM 写规则、确定性代码执法"的终身学习形态。</p>
+<p><strong>领域映射</strong>：L3 级与 W48 空白点 1（适航级 AI 证据链）直接同构——Lean 内核的"假设 LLM 被攻破、只信数学证明"与 FAA 五项证明中"AI 不得是安全关键结论唯一来源"是同一条工程哲学的两种表述。金融监管（SEC 15c3-5）已把它写成合规要求，适航监管（CCAR/EASA AI 路线图）走在同一条路上。</p>
+<h3 id="3">3. 抽象层减法拿到工程经济学硬数据——但减法是"设计质量驱动"而非"协议消灭"</h3>
+<p>W48 收敛点 2（"八成 MCP Server 只需 SKILL.md+CLI"、Swarm 砍常驻 Narrator）在生态层找到了量化对照组：</p>
+<ul>
+<li><strong>Cloudflare Code Mode</strong>：2500+ 端点若逐个暴露为 MCP 工具耗 <strong>117 万 token</strong>；只暴露 <code>search()</code>+<code>execute()</code> 两个工具、Agent 写代码查 API spec，成本约 <strong>1000 token——99.9% 削减</strong></li>
+<li><strong>Anthropic 官方研究</strong>：写代码调工具把一个任务从 150K token 降到 2K（<strong>98.7%</strong>）</li>
+<li><strong>Composio</strong>：CLI 路线多应用查询省约 50% 上下文；mcp2cli（2.2K★）按规模化测算月省 ~$21,000</li>
+<li><strong>任务完成率</strong>：CLI 在同 token 预算下高 28%，Token Efficiency Score 202 vs 152（+33%）</li>
+</ul>
+<p>但对照组同时给出反例防止过度简化：<strong>结构化工具匹配良好的任务 MCP 反赢</strong>（建分支开 PR：MCP 8 调用/33 秒/16¢ vs Skill 22 调用/90 秒/50¢），且"设计精良的 MCP server 胜过裸 CLI 包装"——结论是"<strong>协议的重要性低于设计质量，而设计质量与协议无关</strong>"。这恰好呼应 W48 八成MCP笔记的四问判据表：减法要减的是<strong>错配的抽象</strong>（为确定性操作养常驻 LLM/为简单调用套全量协议），不是某个协议本身。Skills 作为屏蔽传输层的第三层存在（Skill→路由到 CLI 或 MCP，Agent 无感知）说明抽象层不是越少越好，而是<strong>每层必须可验证其存在理由</strong>。</p>
+<h3 id="4_1">4. 跨库原创综合：复杂度守恒——两个"相反"动作是同一枚硬币</h3>
+<p>W48 标题把"门禁要加"与"抽象要减"并列却未给出统一机制。本次交叉验证提供了一个候选解释——<strong>复杂度守恒律</strong>：Agent 系统的复杂度既不会被消灭也不会凭空产生，只会<strong>从不可验证的运行时层迁移到可验证的设计时层</strong>：</p>
+<pre><code>迁移前（概率复杂度，运行时持续付息）
+  LLM 判断一切 → 错误只能靠更多 LLM 调用对冲 → 预算耗尽式死亡（0/10）
+       │ 复杂度迁移
+       ▼
+迁移后（结构复杂度，设计时一次性支付）
+  协议契约(wire format) + 编译门禁 + 规格层级配对验证器
+  → 错误被拒绝并定位层级 → named abstention（8/10 + 2 abstain）
+</code></pre>
+<p>证据配对（每对都是 W48 库内观察 × 外部实证）：</p>
+<table>
+<thead>
+<tr>
+<th>库内观察（W48）</th>
+<th>外部对应</th>
+<th>迁移方向</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Swarm 砍常驻 Narrator（运行时减）</td>
+<td>换来 board.jsonl/members.json 协议文件（设计时加）</td>
+<td>运行时→设计时</td>
+</tr>
+<tr>
+<td>ACP v2 把重试策略写进 wire format</td>
+<td>2609.31937 的 V3 配对：拒绝即定位层级</td>
+<td>经验→协议</td>
+</tr>
+<tr>
+<td>ppt-master 三道导出门禁</td>
+<td>L1 结构门禁"免费即时不可辩驳"</td>
+<td>判断→程序</td>
+</tr>
+<tr>
+<td>无验证 ReAct 跑满 token 上限答 0 题</td>
+<td>验证层把同样的预算变成 8/10 + 2 abstain</td>
+<td>付息→一次性投资</td>
+</tr>
+</tbody>
+</table>
+<p>推论：<strong>抽象层减法减的正是"不可验证的中间层"（常驻 LLM 视图、经验性重试、自检回路），门禁加的正是"可验证性"本身</strong>——两者不是张力，是同一复杂度再分配的两个出口。W46→W48 五周连续链（确定性内核→确定性分层→协议实现）描述的正是这场再分配的推进过程。</p>
+<h2 id="_1">关键概念</h2>
+<pre><code>门禁协议化强度阶梯（每级裁决权更外移、概率面更小）
+
+L1 结构门禁     regex / JSON schema / 允许清单        ~10ms  免费即时
+L2 编译式门禁   自然语言政策 → 编译 → 工具调用前拦截    ~50ms  政策可版本化
+L3 形式化门禁   SMT/SAT/Lean4 内核数学证明             ~µs-ms 二值、可审计
+        ▲
+        └── 每级共同满足 V1 外部性 + V2 权威性（2609.31937）
+            LLM 只出现在：写政策（L2 源）/ 提议补丁（VEPA）/ 单点 judge
+</code></pre>
+<h2 id="skill">与现有工作的关联（含 Skill/笔记改进建议）</h2>
+<ul>
+<li><strong>P0</strong>：<code>exit-code-false-positive</code> skill（CLI 假绿三查门禁）正是 V1 外部性 + V2 权威性的工程实例，但 skill 内无此理论表述——建议 patch 补一行理论锚点（"三查门禁=verification layer 的 gate 级实现，裁决须由 exit code 之外的独立解析器做出"），使 skill 从经验规则升级为有出处的设计原理。</li>
+<li><strong>P1</strong>：<code>agent-orchestration-pattern</code> 上周已 patch 进"不养常驻 LLM 铁律"——本周补充其理论根据（复杂度守恒 + Cloudflare 99.9% 数据）与 gate/judge/guard 三分法，作为该 skill 判断"何时值得加一层"的决策表。</li>
+<li><strong>P1</strong>：军民标准融合研究素材：L3 形式化门禁 × FAA 五项证明同构论证（见发现 2），可直接进《标准要求适应性分析报告》国际例证章。</li>
+<li><strong>P2</strong>：本机 sniff 体系（0b/0c 饱和门禁 + staging 标题级复核铁律）是门禁协议化在知识管线上的活体——gate（确定性脚本过滤）+ judge（cron 执行者人工级复核）已自然分工，无需改造，仅作印证记录。</li>
+</ul>
+<h2 id="actionable-insights">Actionable Insights</h2>
+<ol>
+<li><strong>给任何 Agent/管线新增"一层"之前先问 V1-V2</strong>：这层检查的裁决是否由独立组件做出（V1）？裁决是否绑定强制、绕不过去（V2）？两问有一否 → 这是 guard 或装饰，不是门禁，别加。</li>
+<li><strong>减抽象用"每层可验证存在理由"判据</strong>：问"这层删掉后错误会在哪被发现"——答不出具体 gate/测试点 = 该层不可验证 = 减法候选（Swarm Narrator 判例：能靠静态协议算出的视图不养常驻 LLM）。</li>
+<li><strong>复杂度预算表替代直觉</strong>：新需求评估时列两栏——设计时成本（写协议/门禁/编译器）vs 运行时成本（每次调用 token/延迟/失败面），优先把复杂度推向前者，因为设计时成本一次性支付且有复利（协议可复用、门禁零边际）。</li>
+</ol>
+<h2 id="_2">关键风险与盲点</h2>
+<ul>
+<li><strong>确定性 ≠ 正确</strong>（2609.31937 §3.5 原文警告）："gate 会放过任何其谓词未表达的错误"——确定性的收益是可重复性，门禁体系仍需 judge 级抽查兜底；本库 0c 主题级去重正是 gate（脚本饱和计数）漏检时 judge（cron 执行者精查）救场的实例（09-09/10-15 两次实锤）。</li>
+<li><strong>门禁越强，僵化风险越大</strong>：L2/L3 级把政策编译成代码，政策变化需要重编译；VEPA 的 LLM 提议+确定性验证是当前唯一可见的"不牺牲确定性换演化"方案，但其证据域是 guardrails 场景，迁移到通用任务规格层级尚未验证。</li>
+<li><strong>数字口径</strong>：Cloudflare 99.9%/Anthropic 98.7% 为厂商自述工程博客（多家独立转述但无第三方基准）；tau-squared 66.3%→2.6% 出自方法方自评；"80% MCP"W48 已自曝无统计依据。方向可信（多源一致），具体数字按"作者自述"级采信。</li>
+<li><strong>试点规模</strong>：2609.31937 试点仅 47 次执行、10 题、8B 骨干、单数据集，作者自标"刻画的是终止行为而非规模化精度"，12 个月计划未含集成级验证器——其结论外推到生产级多 Agent 系统需谨慎。</li>
+</ul>
+<h2 id="_3">一页速查</h2>
+<blockquote>
+<p><strong>门禁协议化</strong>：可靠性从程序员经验→协议契约已是行业级共识（学术 2609.31937/2610.12813 + 工程 NOMOS/VEPA + 监管 Lean4 金融合规三路独立收敛）。三分法：gate（免费确定性）/judge（单问题模型调用）/guard（循环控制）；四条件：V1 外部性、V2 权威性、V3 层级配对、V4 有界终止。<strong>抽象层减法</strong>：MCP→CLI/Skills 减法有 99.9%/98.7% 量级 token 实证，但判据是设计质量而非协议种类——减"不可验证层"，留"可验证理由层"。<strong>复杂度守恒</strong>（本次综合）：复杂度从运行时付息层迁移到设计时投资层；门禁加=可验证性加，抽象减=不可验证层减，同一次再分配的两个出口。</p>
+</blockquote>
+<h2 id="_4">待深入</h2>
+<ul>
+<li>VEPA 的 archive-based Pareto 搜索细节：策略补丁的"保旧行为"回归测试集如何构建（对应本机 skill A/B 测试场景）。</li>
+<li>编译式策略门禁（NOMOS 四遍编译）开源落地形态：自然语言政策 → 确定性 gate 的工具链是否存在可用实现。</li>
+<li>适航映射深化：L3 形式化门禁进入航空认证的监管接受度路径（CAST/EPIC 立场文件是否已有先例）——喂军民标准融合研究。</li>
+</ul>
+<h2 id="_5">来源列表</h2>
+<ol>
+<li>arXiv 2609.31937 — Verification as an Architectural Layer for LLM Agents（V1-V4 + gate/judge/guard + 试点实证，一手论文全文精读）</li>
+<li>arXiv 2610.12813 — VEPA: Verified Evolving Formal Policy for Lifelong LLM Agent Guardrails（LLM 提议/确定性验证/证据激活）</li>
+<li>arXiv 2604.01483 — Type-Checked Compliance: Deterministic Guardrails Using Lean 4（金融监管场景 L3 级门禁）</li>
+<li>arXiv 2605.29251 — Provably Secure Agent Guardrail（SMT 验证平面四层架构）</li>
+<li>buildmvpfast / firecrawl / manveerc 2026 生态评测 — MCP vs CLI token 经济学（Cloudflare Code Mode/Anthropic 150K→2K/Composio 数据）</li>
+<li>PhantomByte — LLM Agent Security: Compiled Policy Gate（tau-squared 编译门禁实测数据）</li>
+<li>库内前序：W48 周综合（命题源）、W47 确定性分层外部验证（方法范本）</li>
+</ol>
+</body>
+</html>
