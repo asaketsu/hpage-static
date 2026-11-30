@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>端侧模型侦察-llama.cpp新架构支持</title>
+
+<meta property="og:title" content="端侧模型侦察-llama.cpp新架构支持" />
+<meta property="og:type" content="article" />
+<meta property="og:description" content="笔记 | tech-blue" />
+<meta property="og:image" content="https://hpage.top/homepage/covers/tech-blue.png" />
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+SC:wght@400..700&family=Noto+Serif+SC:wght@400..700&family=Space+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=DM+Sans:wght@400..700&family=Outfit:wght@400..700&family=Nunito:wght@400..700&family=Merriweather:wght@400..700&family=Playfair+Display:wght@400..700&family=Source+Sans+3:wght@400..700&family=Source+Serif+4:ital,wght@0,400..700;1,400..700&family=Fira+Code:wght@400..600&display=swap');
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Inter', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  line-height: 1.85;
+  font-weight: 450;
+  color: #1e293b;
+  background: #f0f4ff;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.75em;
+  font-weight: 700;
+  color: #1e1b4b;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0.6em;
+}
+
+/* ═══ 标题正式化（2026-08-19）：衬线字体+紧凑字距+适度收紧行高 ═══ */
+h1 {
+  font-family: 'Noto Serif SC', 'Source Serif 4', Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  font-size: 1.6em;
+}
+
+/* ═══ tag 行（2026-08-19）：原首行 #tag 被误解析为 h1，现降级为小号 chips ═══ */
+.tag-line {
+  font-size: 0.78em;
+  line-height: 2.1;
+  margin: 0 0 0.8em 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 10px;
+  background: #f1f0ff;
+  color: #7c3aed;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  font-size: 0.92em;
+  line-height: 1.7;
+  border: 1px solid #7c3aed30;
+}
+
+/* ═══ 生成日期徽标（2026-08-19）：tag 行下方 ═══ */
+.note-date {
+  font-size: 0.75em;
+  color: #1e293b88;
+  margin: -0.4em 0 1.2em 0;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.02em;
+}
+
+h2 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.35em;
+  font-weight: 600;
+  color: #1e1b4b;
+  margin-top: 1.8em;
+  margin-bottom: 0.5em;
+  border-bottom: 1px solid #e0e7ff;
+  padding-bottom: 6px;
+}
+
+h3 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.12em;
+  font-weight: 600;
+  color: #1e1b4bcc;
+  margin-top: 1.4em;
+}
+
+h4 {
+  font-size: 1em;
+  font-weight: 600;
+  color: #1e1b4baa;
+}
+
+a {
+  color: #6d28d9;
+  text-decoration: none;
+  border-bottom: 1px solid #6d28d930;
+  transition: border-color 0.2s;
+}
+
+a:hover {
+  border-bottom-color: #6d28d9;
+}
+
+code {
+  background: #f1f0ff;
+  color: #7c3aed;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+}
+
+pre {
+  background: #1e1b4b;
+  color: #e0e7ff;
+  border: none;
+  padding: 20px 24px;
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.6;
+  font-size: 0.88em;
+  margin: 1.2em 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+blockquote {
+  border-left: 4px solid #7c3aed;
+  margin: 1.2em 0;
+  padding: 12px 20px;
+  color: #1e293bcc;
+  background: #ede9fe;
+  border-radius: 0 6px 6px 0;
+}
+
+/* ═══ 首块引用=元信息块：字号0.75em对齐日期徽标，日期并入末行（2026-08-20）═══ */
+body > blockquote:first-of-type {
+  font-size: 0.75em;
+  font-style: normal;
+  line-height: 1.7;
+  padding: 8px 16px;
+  margin: 0.6em 0 1.2em 0;
+  opacity: 0.92;
+}
+body > blockquote:first-of-type p { margin: 0.15em 0; }
+body > blockquote:first-of-type .meta-date {
+  font-size: 1em;
+  color: #1e293b88;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  letter-spacing: 0.02em;
+  margin: 0.5em 0 0 0;
+}
+
+/* ═══ 有序列表：点缀色序号（Punk微排风）— 数字徽章替代默认数字 ═══ */
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: 2em;
+  margin-bottom: 0.4em;
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #7c3aed;
+  background: #7c3aed18;
+  border-radius: 999px;
+}
+
+/* ═══ checkbox 任务清单：方框可视化（配合 md2html_batch 的 [ ]→checkbox 转换） ═══ */
+input[type="checkbox"] {
+  accent-color: #7c3aed;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.45em;
+  flex-shrink: 0;
+}
+li:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  padding-left: 0;
+  margin-left: 0;
+}
+li:has(> input[type="checkbox"]) input {
+  margin-top: 0.42em;
+}
+
+/* ═══ 图片叙事：图片属于文章叙事的一部分，配呼吸空间 ═══ */
+img {
+  display: block;
+  margin: 1.5em auto;
+  max-width: 100%;
+  border-radius: 8px;
+}
+figure {
+  margin: 1.6em 0;
+}
+
+/* ═══ 代码块 macOS 窗口（Punk微排风）：主题色底 + 红黄绿三点 ═══ */
+pre {
+  position: relative;
+  padding-top: 30px;
+  border-radius: 10px;
+}
+pre::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: 20px 0 0 #febc2e, 40px 0 0 #28c840;
+}
+
+/* ═══ 删除线：失效内容标记（Punk微排） ═══ */
+del {
+  color: #1e293b88;
+  text-decoration-color: #7c3aedaa;
+}
+
+/* ═══ 列表悬挂缩进（修复长文本换行顶格）：适配移动端 + Punk微排序号风 ═══ */
+ul, ol {
+  padding-left: max(1em, min(1.5em, calc((100vw - 320px) * 0.05)));
+}
+li {
+  padding-right: 0.5em;
+  line-height: 1.65;
+}
+li > ul, li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0.3em;
+}
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0 !important;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: max(1.6em, calc((100vw - 320px) * 0.1));
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: clamp(0.7em, 2.5vw, 0.78em);
+  font-weight: 600;
+  color: #7c3aed;
+  background: #7c3aed18;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* ═══ table：样式化（2026-08-14 修复——曾误设 display:none 导致所有笔记表格隐形） ═══ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.4em 0;
+  font-size: 0.92em;
+  line-height: 1.55;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #e0e7ff;
+  border-radius: 6px;
+  font-feature-settings: 'tnum' 1, 'liga' 0;
+}
+th, td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid #e0e7ff;
+  display: table-cell;
+}
+th {
+  background: #ede9fe;
+  font-weight: 600;
+  color: #7c3aed;
+  border-bottom: 2px solid #7c3aed;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #ede9fe80; }
+
+img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 8px 0;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: #e0e7ff;
+  margin: 2.5em 0;
+}
+
+ul, ol {
+  padding-left: 1.6em;
+}
+
+li { margin-bottom: 4px; }
+
+strong { color: #1e1b4b; }
+
+
+
+/* 响应式 */
+@media (max-width: 640px) {
+  body { padding: 20px 16px; }
+  h1 { font-size: 1.45em; }
+  h2 { font-size: 1.2em; }
+  pre { padding: 14px 16px; font-size: 0.82em; }
+}
+
+/* 打印优化 */
+@media print {
+  body { background: white; color: black; max-width: 100%; }
+  pre { border: 1px solid #ddd; box-shadow: none; }
+  a { color: #333; border-bottom: none; }
+}
+</style>
+</head>
+<body><!--HPGATE--><script>(function(){
+"use strict";
+if(location.hostname!=="hpage.top"&&location.hostname!=="www.hpage.top")return;
+var S="25b2c244d2406b3ba7a2d9a885b29392",H="63ff3da78c281ed6a51bd4e525de71a2e46012464e9874ca013b3189cbf63730",I=600000,K="hpgate_v2",TTL=600000,bc=null;
+try{bc=new BroadcastChannel("hpgate_bc")}catch(e){}
+try{localStorage.removeItem(K)}catch(e){}
+function load(){try{var v=JSON.parse(sessionStorage.getItem(K)||"null");if(v&&v.h===H&&typeof v.t==="number"&&Date.now()-v.t<TTL)return v}catch(e){}return null}
+function save(t){try{sessionStorage.setItem(K,JSON.stringify({h:H,t:t}))}catch(e){}}
+function drop(){try{sessionStorage.removeItem(K)}catch(e){}}
+function relock(){drop();location.replace(location.pathname+"?_g="+Date.now())}
+function unlockedState(){
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if(d.q===1){var v=load();if(v){try{bc.postMessage({a:1,h:H,t:v.t})}catch(e){}}}};
+function chk(){
+var v=load();
+if(!v){relock();return}
+fetch(location.pathname+"?_g="+Date.now(),{cache:"no-store"})
+.then(function(r){return r.text()})
+.then(function(t){
+var m=t.match(/H="([0-9a-f]{64})"/);
+if(!m||m[1]!==H)relock();
+}).catch(function(){});
+}
+setInterval(chk,60000);
+window.__hpgateCheck=chk;
+}
+var ok=!!load();
+if(ok){unlockedState();return}
+var st=document.createElement("style");
+st.id="hpgate-style";
+st.textContent="body>*:not(#hpgate){display:none!important}body{overflow:hidden!important;background:#0d1020!important}";
+document.head.appendChild(st);
+var o=null,pw=null,err=null,go=null,pending=null;
+function showGate(){
+pending=null;
+o=document.createElement("div");
+o.id="hpgate";
+o.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 50% 40%,#1b2140 0%,#0d1020 60%,#090b16 100%);font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;";
+o.innerHTML='<div style="width:min(360px,86vw);padding:40px 36px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.5);text-align:center;">'
++'<div style="font-size:34px;margin-bottom:10px;">🔐</div>'
++'<div style="color:#e8eaf6;font-size:17px;font-weight:600;letter-spacing:.5px;margin-bottom:22px;">私有知识库 · 访问验证</div>'
++'<input id="hpgate-pw" type="password" autocomplete="off" placeholder="请输入访问密码" style="width:100%;box-sizing:border-box;padding:12px 14px;font-size:16px;color:#e8eaf6;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:10px;outline:none;" />'
++'<div id="hpgate-err" style="color:#ff8a8a;font-size:13px;height:18px;margin:8px 0 2px;"></div>'
++'<button id="hpgate-go" style="width:100%;padding:12px;font-size:15px;font-weight:600;color:#fff;background:linear-gradient(135deg,#5b6ee8,#7c4de8);border:none;border-radius:10px;cursor:pointer;">进入</button>'
++'</div>';
+(document.body||document.documentElement).appendChild(o);
+pw=o.querySelector("#hpgate-pw");err=o.querySelector("#hpgate-err");go=o.querySelector("#hpgate-go");
+go.addEventListener("click",unlock);
+pw.addEventListener("keydown",function(e){if(e.key==="Enter")unlock()});
+setTimeout(function(){try{pw.focus()}catch(e){}},50);
+}
+function pass(broadcast,adoptT){
+var t=adoptT||Date.now();
+save(t);
+if(broadcast&&bc){try{bc.postMessage({u:1,h:H,t:t})}catch(e){}}
+if(pending){try{clearTimeout(pending)}catch(e){}pending=null}
+if(st){st.remove()}
+if(o){o.remove()}
+unlockedState();
+}
+function unlock(){
+var v=pw.value;
+if(!v)return;
+err.textContent="";
+if(!(window.crypto&&crypto.subtle&&window.TextEncoder)){err.textContent="当前环境不支持安全验证，请用 HTTPS 访问";return}
+crypto.subtle.importKey("raw",new TextEncoder().encode(v),{name:"PBKDF2"},false,["deriveBits"]).then(function(k){
+return crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new TextEncoder().encode(S),iterations:I},k,256);
+}).then(function(d){
+var h=Array.prototype.map.call(new Uint8Array(d),function(b){return("0"+b.toString(16)).slice(-2)}).join("");
+if(h===H)pass(true);
+else{err.textContent="密码不正确，请重试";pw.value="";pw.focus()}
+}).catch(function(){err.textContent="验证失败，请重试"});
+}
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if((d.a===1||d.u===1)&&d.h===H&&typeof d.t==="number"&&Date.now()-d.t<TTL)pass(false,d.t)};
+if(bc){try{bc.postMessage({q:1})}catch(e){}}
+if(bc){pending=setTimeout(showGate,300)}else{showGate()}
+})();
+</script><!--/HPGATE-->
+<h1 id="llamacpp-v100-v090-logptlan">端侧模型侦察：llama.cpp 新架构支持（v1.0.0 稳定版 + v0.9.0）与 LoGPT/LAN 部署决策</h1>
+<blockquote>
+<p>探索日期 2026-11-30 | 兴趣等级 L5（每日跟踪域，尊上指定 1130） | 来源 5 篇（GitHub PR/Release + 2 篇深度解读 + X/社区佐证） | 前序笔记 <code>2026-05-18-llama-cpp专题汇总-从量化到边缘部署</code>、<code>2026-09-08-大模型推理生态架构差异-Transformers与llamacpp</code>、<code>2026-09-16-Jetson端侧LLM推理2026-五引擎基准</code></p>
+<p>本笔记性质：<strong>侦察笔记 + 部署建议</strong>，不是纯知识笔记。回答一个决策问题——llama.cpp 11 月连发 v0.9.0 / v1.0.0 两个大版本、新增 8+ 模型架构后，哪些新能力直接改变手机（&lt;2GB GGUF）与 LAN（Jetson/NAS &lt;20GB）两个现役部署位的选型与升级策略。</p>
+
+<p class="meta-date">生成日期 2026-11-30</p></blockquote>
+<h2 id="_1">摘要</h2>
+<p>llama.cpp 于 <strong>2026-11-13 发布 v1.0.0</strong>（ggml 同步 v1.0.0），3.5 年开发后首次建立<strong>稳定 API/ABI 契约</strong>（破坏性变更=大版本号），声称支持 <strong>150+ 模型架构</strong>与全部主流推测解码方法，删除 35 个废弃公共函数。<strong>2026-11-04 的 v0.9.0</strong> 则是功能大版本：OCP FP8 E4M3 张量格式、统一 KV-cache 行向 Flash Attention、NCCL 多机张量并行、4 个新架构（Clover-35B-A3B-Preview / Limite 1B / Metis-1.6 / Mistral Large 4）+ 离线语音三件套。对端侧部署而言，最重要的不是新架构数量，而是三个引擎级变化：<strong>MoE host memory cache（专家可配置 CPU 共享）、FP8 KV cache、NextN 推测解码晋升公共 API</strong>——前两者直接改写 Jetson/NAS 的显存预算公式，第三个直接改写手机端生成速度。</p>
+<h2 id="5">关键发现（5 个）</h2>
+<h3 id="1-v100">1. v1.0.0 = 兼容性契约：升级策略从"追新"变"钉版本"</h3>
+<blockquote>
+<p>契约规则：公共 C API 破坏 = major；向后兼容改进 = minor；无 API 变更的修复 = patch。libllama 与 libggml 同规。8-7 流程注记：官方 tag 只有在内置 ggml 副本与发布版一致时才打。</p>
+</blockquote>
+<ul>
+<li><strong>35 个废弃函数删除</strong>——任何直接链接 libllama 的集成（LoGPT app 内嵌、自编译 JNI）升 v1.0.0 必过一遍废弃 API 清单</li>
+<li><strong>NextN 接口从 <code>llama-ext.h</code> 晋升 <code>llama.h</code></strong>——推测解码首次纳入兼容性契约保护</li>
+<li><strong>llama-server 安全修复</strong>：SSRF/CORS/DNS rebinding 三连修 + <code>HF_TOKEN</code> 限制仅 huggingface.co 域——LAN 内暴露 llama-server 的部署（如 Jetson :8891 HF 中继类服务）有实际安全收益</li>
+<li>官方 tag 要求 ggml 副本逐字节一致 → 系统级 libggml 共存部署（Jetson 上常见）的兼容性有了官方保证机制</li>
+</ul>
+<h3 id="2-moe-host-memory-cache-fp8-kv-cachejetsonnas">2. MoE host memory cache + FP8 KV cache：Jetson/NAS 显存预算公式被改写</h3>
+<p>v1.0.0 新增两个引擎级特性，对 MoE 边缘部署（现役 Inkling-2-Mini 26.4B-A3B 类架构）是结构性的：</p>
+<pre><code>旧公式（全 GPU 或全 CPU 二选一）:
+  显存需求 ≈ 全部专家权重 + KV cache
+
+新公式（v1.0.0 起）:
+  显存需求 ≈ 共享层 + 活跃路由预算 + KV(FP8 可减半)
+  专家权重 → host memory cache（CPU 份额可配置）
+</code></pre>
+<ul>
+<li><strong>FP8 E4M3 KV cache</strong>（saturating 模式，<code>LLAMA_FTYPE_MOSTLY_F8_E4M3</code> 文件类型）：KV 占用近似减半——但 FP8 内核收益取决于后端（CUDA/Metal 有，CPU 端收益存疑），Jetson CUDA 12.6 驱动档位需实测</li>
+<li><strong>MoE host cache</strong>：A3B 类模型（3B 激活）在 Jetson 8GB 档位从"装不下 20GB 权重"变为"GPU 放共享层+CPU 放专家"，代价是专家访存走 PCIe——吞吐损益必须实测，MoE fusion 工作已在 CUDA/Metal 后端进行中</li>
+<li><strong>外部 PLE/engram GGUF 分片加载</strong>：大模型可拆多文件加载，NAS 存储场景免整文件拷贝</li>
+</ul>
+<h3 id="3-v090">3. v0.9.0 新架构盘点：两个直接命中用户部署画像</h3>
+<table>
+<thead>
+<tr>
+<th>新架构</th>
+<th>画像匹配</th>
+<th>侦察结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Limite 1B (Violetto)</strong></td>
+<td>🎯 手机 &lt;2GB GGUF 档</td>
+<td>&lt;1B 级新候选，替代 Qwen3-0.6B-R1 蒸馏的潜在选手，待 HF 查 GGUF 量化档与中文能力</td>
+</tr>
+<tr>
+<td><strong>Clover-35B-A3B-Preview</strong></td>
+<td>🎯 LAN &lt;20GB 档（边缘）</td>
+<td>35B 总参/A3B 激活，Q4 约 20GB 临界——配合 MoE host cache 可能挤进 Jetson/NAS，但激活 3B 对手机 18GB 内存偏大</td>
+</tr>
+<tr>
+<td>Metis-1.6</td>
+<td>待查</td>
+<td>参数级未知，纳入 hf_model_scout 观察名单</td>
+</tr>
+<tr>
+<td>Mistral Large 4</td>
+<td>❌</td>
+<td>服务端级模型，不进端侧短名单</td>
+</tr>
+</tbody>
+</table>
+<p>另有 <strong>Gemma 4 E2B/E4B prefill 图优化</strong>——Gemma 4 E2B 若有 GGUF，是手机档另一个候选（Google 端侧嫡系，多模态加分）。</p>
+<h3 id="4-qwen3-next-qwen35-mtp">4. Qwen3-Next / Qwen3.5 MTP 链路打通：推测解码端侧可用性提升</h3>
+<p>时间线拼图（三源交叉验证）：</p>
+<ul>
+<li><strong>2025-12-01，PR #16095</strong>：Qwen3-Next（混合 SSM/Mamba 类架构）落地 llama.cpp——注意这是<strong>社区+官方攻坚 2-3 个月</strong>的成果，Issue #15940 期间"转 GGUF 也不工作"的教训：混合 SSM 架构需要全新 GPU kernel，不是转换器改改就行</li>
+<li><strong>2026-08，b10238</strong>：Qwen3-Next MTP（multi-token prediction）支持合入</li>
+<li><strong>2026-03，PR #20533</strong>：GGUF 转换器收录 Qwen3-Next / Qwen3.5 MoE（<code>QWEN35MOE</code>）的 MTP 张量——此前转换器直接丢弃 <code>mtp.*</code> 权重，MTP 推测解码无从测试</li>
+</ul>
+<p><strong>意义</strong>：Qwen 后继系列若继续走 Next/MTP 路线，llama.cpp 已备好"MTP 权重保留→NEXTN 推测解码"的完整链路。端侧收益=每步生成多个 token，手机 CPU 档位收益显著（带宽受限场景推测解码性价比最高）。</p>
+<h3 id="5-logpt">5. 离线语音三件套进主引擎：LoGPT 语音链路的引擎内替代选项</h3>
+<p>v0.9.0 + v1.0.0 逐步把语音能力收进 llama.cpp 多模态子系统：</p>
+<ul>
+<li><strong>Chatterbox TTS</strong>（v0.9.0，文本→语音路径）</li>
+<li><strong>Nemotron 3.5 Transcribe</strong>（v0.9.0，离线转写 40 语言，带 prompt 上下文与说话人归属，PR #31471）</li>
+<li><strong>Pocket TTS 预置音色</strong>（v0.9.0，免克隆；<code>GET /props</code> 可查音色列表）</li>
+<li><strong>drama-3 TTS</strong>（v1.0.0 新架构）+ <code>/v1/audio/speech</code> OpenAI 兼容路由（v1.0.0）</li>
+</ul>
+<p>对 OH2P/LoGPT 类语音产品：STT/TTS 部分场景可从独立模型链收敛为 llama.cpp 单引擎多路由，部署面收窄。但音色/语言支持逐模型而异，上线前须 <code>/props</code> 实测。</p>
+<h2 id="_2">对工作的价值（按部署位）</h2>
+<p><strong>手机（LoGPT，&lt;2GB GGUF，骁龙 8 Gen3/18GB）</strong><br />
+- Limite 1B 是优先侦察对象：&lt;1B 新架构 + llama.cpp 原生支持 = 当日可转 Q4_0/Q8_0 实测<br />
+- MTP/NextN 链路成熟 → 下一任手机主力模型若带 MTP 头，转换时<strong>必须确认 GGUF 含 MTP 张量</strong>（旧转换器静默丢弃），否则白丢加速<br />
+- FP8 对手机 CPU 后端暂无收益，坚持 Q4_K_M/Q8_0</p>
+<p><strong>LAN（Jetson Orin Nano Super 67 tok/s ollama 现役 + NAS Inkling-2-Mini）</strong><br />
+- ollama 底层即 llama.cpp——v1.0.0 的 MoE host cache / FP8 KV 是否透传取决于 ollama 版本跟进节奏，短期内在 Jetson 直接编译 llama.cpp v1.0.0 对照实测（<code>cmake -B build -DGGML_CUDA=ON</code>，钉 tag）<br />
+- Clover-35B-A3B-Preview + host cache 组合是"NAS 20GB 档能否再上一个总量级"的关键实验<br />
+- llama-server 安全修复 → LAN 内任何自建 llama-server 服务（HF 中继类）值得升级重编译</p>
+<p><strong>侦察流程（hf_model_scout）</strong><br />
+- 观察名单追加：Limite 1B、Clover-35B-A3B、Metis-1.6、Gemma 4 E2B/E4B、Kimi-K3.1（vision，v1.0.0 新增视觉支持）<br />
+- 判据沿用画像：手机&lt;2GB GGUF / LAN&lt;20GB + 多模态加分 + &lt;1B 优先</p>
+<h2 id="p0p1p2">行动建议（P0/P1/P2）</h2>
+<ul>
+<li><strong>P0</strong>：HF 侦察 Limite 1B (Violetto) GGUF——若中文能力达标，跑手机端 A/B 对照 Qwen3-0.6B-R1（现役位唯一挑战者通道）</li>
+<li><strong>P0</strong>：Jetson 编译 llama.cpp v1.0.0（钉 tag），用 Inkling Q4 实测 MoE host cache 两种配置（专家全 GPU vs CPU 份额）吞吐差</li>
+<li><strong>P1</strong>：LoGPT 下次模型迭代检查 GGUF 是否含 MTP 张量（<code>llama-gguf</code> 元数据查 <code>nextn_predict_layers</code>），有则开 NextN 推测解码实测首 token 延迟</li>
+<li><strong>P1</strong>：Gemma 4 E2B GGUF 侦察（prefill 已专项优化，Google 端侧嫡系+多模态）</li>
+<li><strong>P2</strong>：语音产品评估 Nemotron 3.5 Transcribe（40 语言离线+说话人归属）替代独立 STT 链的可行性</li>
+<li><strong>P2</strong>：Jetson llama-server 类服务升级 v1.0.0 吃安全修复</li>
+</ul>
+<h2 id="_3">关键风险与盲点</h2>
+<ul>
+<li><strong>"支持≠可用"</strong>：release notes 列出新架构只表示引擎有实现，量化档成熟度/后端覆盖/权重可得性逐模型各异（官方解读原文明确此点）</li>
+<li><strong>FP8 不是 Q4 的替代</strong>：浮点格式 vs 整数量化，存储/精度/硬件特性全不同，端侧 CPU 后端收益未证实</li>
+<li><strong>MoE host cache 吞吐损益未测</strong>：专家访存走 host 内存，token 速度可能显著回退——P0 实验是决策前提，不是锦上添花</li>
+<li><strong>第三方博客数字需回源核验</strong>：v1.0.0 架构清单（Kimi-K3.1-Pro/Ripple-65B/xing4_0/drama-3）来自 Facebook 转述贴，已尽力交叉但未直接读 GitHub release 原文，采用前以 <a href="https://github.com/ggml-org/llama.cpp/releases/tag/v1.0.0">v1.0.0 release page</a> 为准</li>
+</ul>
+<h2 id="_4">一页速查</h2>
+<blockquote>
+<p><strong>llama.cpp 2026-11 双版本</strong>：v1.0.0（11-13）= API/ABI 稳定契约 + 150+ 架构 + NextN 推测解码晋升公共 API + MoE host cache + FP8 KV + 安全修复；v0.9.0（11-04）= FP8 E4M3 张量 + 统一 KV 行向 FA + 4 新架构（Limite 1B/Clover-35B-A3B/Metis-1.6/Mistral Large 4）+ 离线语音三件套。<strong>端侧三件事</strong>：①MoE 专家可上 CPU（Jetson 显存公式改写）②MTP 张量勿在 GGUF 转换时丢弃（Qwen3.5 链路）③手机档盯 Limite 1B / Gemma 4 E2B，LAN 档盯 Clover-35B-A3B + host cache。</p>
+</blockquote>
+<h2 id="_5">来源列表</h2>
+<ol>
+<li><a href="https://github.com/ggml-org/llama.cpp/releases/tag/v0.9.0">llama.cpp v0.9.0 Release Notes（GitHub）</a> — 2026-11-04，官方</li>
+<li><a href="https://www.fluidifia.com/en/article/llama-cpp-passe-en-version-1-0-avec-un-contrat-de-compatibilite-36485">llama.cpp v1.0.0 / ggml v1.0.0 兼容性契约解读（Fluidifia）</a> — 2026-11-13 事件</li>
+<li><a href="https://gyanaangan.in/blog/llamacpp-090-released-fp8-e4m3-faster-kv-cache-new-models-and-local-audio-november-2026">llama.cpp 0.9.0 深度解读（GyanAangan）</a> — 2026-11-07，含 PR 索引</li>
+<li><a href="https://github.com/ggml-org/llama.cpp/pull/20533">PR #20533: Qwen3-Next/Qwen3.5 MTP 张量收录（GitHub）</a> — 官方</li>
+<li><a href="https://github.com/ggml-org/llama.cpp/issues/15940">Issue #15940 + PR #16095: Qwen3-Next 支持历程（GitHub/X 佐证）</a> — 混合 SSM kernel 攻坚实录</li>
+</ol>
+</body>
+</html>
