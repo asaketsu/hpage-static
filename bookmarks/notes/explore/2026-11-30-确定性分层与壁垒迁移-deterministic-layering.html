@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>确定性分层与壁垒迁移-deterministic-layering</title>
+
+<meta property="og:title" content="确定性分层与壁垒迁移-deterministic-layering" />
+<meta property="og:type" content="article" />
+<meta property="og:description" content="笔记 | tech-blue" />
+<meta property="og:image" content="https://hpage.top/homepage/covers/tech-blue.png" />
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+SC:wght@400..700&family=Noto+Serif+SC:wght@400..700&family=Space+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=DM+Sans:wght@400..700&family=Outfit:wght@400..700&family=Nunito:wght@400..700&family=Merriweather:wght@400..700&family=Playfair+Display:wght@400..700&family=Source+Sans+3:wght@400..700&family=Source+Serif+4:ital,wght@0,400..700;1,400..700&family=Fira+Code:wght@400..600&display=swap');
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Inter', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  line-height: 1.85;
+  font-weight: 450;
+  color: #1e293b;
+  background: #f0f4ff;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.75em;
+  font-weight: 700;
+  color: #1e1b4b;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0.6em;
+}
+
+/* ═══ 标题正式化（2026-08-19）：衬线字体+紧凑字距+适度收紧行高 ═══ */
+h1 {
+  font-family: 'Noto Serif SC', 'Source Serif 4', Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  font-size: 1.6em;
+}
+
+/* ═══ tag 行（2026-08-19）：原首行 #tag 被误解析为 h1，现降级为小号 chips ═══ */
+.tag-line {
+  font-size: 0.78em;
+  line-height: 2.1;
+  margin: 0 0 0.8em 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 10px;
+  background: #f1f0ff;
+  color: #7c3aed;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  font-size: 0.92em;
+  line-height: 1.7;
+  border: 1px solid #7c3aed30;
+}
+
+/* ═══ 生成日期徽标（2026-08-19）：tag 行下方 ═══ */
+.note-date {
+  font-size: 0.75em;
+  color: #1e293b88;
+  margin: -0.4em 0 1.2em 0;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.02em;
+}
+
+h2 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.35em;
+  font-weight: 600;
+  color: #1e1b4b;
+  margin-top: 1.8em;
+  margin-bottom: 0.5em;
+  border-bottom: 1px solid #e0e7ff;
+  padding-bottom: 6px;
+}
+
+h3 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.12em;
+  font-weight: 600;
+  color: #1e1b4bcc;
+  margin-top: 1.4em;
+}
+
+h4 {
+  font-size: 1em;
+  font-weight: 600;
+  color: #1e1b4baa;
+}
+
+a {
+  color: #6d28d9;
+  text-decoration: none;
+  border-bottom: 1px solid #6d28d930;
+  transition: border-color 0.2s;
+}
+
+a:hover {
+  border-bottom-color: #6d28d9;
+}
+
+code {
+  background: #f1f0ff;
+  color: #7c3aed;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+}
+
+pre {
+  background: #1e1b4b;
+  color: #e0e7ff;
+  border: none;
+  padding: 20px 24px;
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.6;
+  font-size: 0.88em;
+  margin: 1.2em 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+blockquote {
+  border-left: 4px solid #7c3aed;
+  margin: 1.2em 0;
+  padding: 12px 20px;
+  color: #1e293bcc;
+  background: #ede9fe;
+  border-radius: 0 6px 6px 0;
+}
+
+/* ═══ 首块引用=元信息块：字号0.75em对齐日期徽标，日期并入末行（2026-08-20）═══ */
+body > blockquote:first-of-type {
+  font-size: 0.75em;
+  font-style: normal;
+  line-height: 1.7;
+  padding: 8px 16px;
+  margin: 0.6em 0 1.2em 0;
+  opacity: 0.92;
+}
+body > blockquote:first-of-type p { margin: 0.15em 0; }
+body > blockquote:first-of-type .meta-date {
+  font-size: 1em;
+  color: #1e293b88;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  letter-spacing: 0.02em;
+  margin: 0.5em 0 0 0;
+}
+
+/* ═══ 有序列表：点缀色序号（Punk微排风）— 数字徽章替代默认数字 ═══ */
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: 2em;
+  margin-bottom: 0.4em;
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #7c3aed;
+  background: #7c3aed18;
+  border-radius: 999px;
+}
+
+/* ═══ checkbox 任务清单：方框可视化（配合 md2html_batch 的 [ ]→checkbox 转换） ═══ */
+input[type="checkbox"] {
+  accent-color: #7c3aed;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.45em;
+  flex-shrink: 0;
+}
+li:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  padding-left: 0;
+  margin-left: 0;
+}
+li:has(> input[type="checkbox"]) input {
+  margin-top: 0.42em;
+}
+
+/* ═══ 图片叙事：图片属于文章叙事的一部分，配呼吸空间 ═══ */
+img {
+  display: block;
+  margin: 1.5em auto;
+  max-width: 100%;
+  border-radius: 8px;
+}
+figure {
+  margin: 1.6em 0;
+}
+
+/* ═══ 代码块 macOS 窗口（Punk微排风）：主题色底 + 红黄绿三点 ═══ */
+pre {
+  position: relative;
+  padding-top: 30px;
+  border-radius: 10px;
+}
+pre::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: 20px 0 0 #febc2e, 40px 0 0 #28c840;
+}
+
+/* ═══ 删除线：失效内容标记（Punk微排） ═══ */
+del {
+  color: #1e293b88;
+  text-decoration-color: #7c3aedaa;
+}
+
+/* ═══ 列表悬挂缩进（修复长文本换行顶格）：适配移动端 + Punk微排序号风 ═══ */
+ul, ol {
+  padding-left: max(1em, min(1.5em, calc((100vw - 320px) * 0.05)));
+}
+li {
+  padding-right: 0.5em;
+  line-height: 1.65;
+}
+li > ul, li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0.3em;
+}
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0 !important;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: max(1.6em, calc((100vw - 320px) * 0.1));
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: clamp(0.7em, 2.5vw, 0.78em);
+  font-weight: 600;
+  color: #7c3aed;
+  background: #7c3aed18;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* ═══ table：样式化（2026-08-14 修复——曾误设 display:none 导致所有笔记表格隐形） ═══ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.4em 0;
+  font-size: 0.92em;
+  line-height: 1.55;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #e0e7ff;
+  border-radius: 6px;
+  font-feature-settings: 'tnum' 1, 'liga' 0;
+}
+th, td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid #e0e7ff;
+  display: table-cell;
+}
+th {
+  background: #ede9fe;
+  font-weight: 600;
+  color: #7c3aed;
+  border-bottom: 2px solid #7c3aed;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #ede9fe80; }
+
+img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 8px 0;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: #e0e7ff;
+  margin: 2.5em 0;
+}
+
+ul, ol {
+  padding-left: 1.6em;
+}
+
+li { margin-bottom: 4px; }
+
+strong { color: #1e1b4b; }
+
+
+
+/* 响应式 */
+@media (max-width: 640px) {
+  body { padding: 20px 16px; }
+  h1 { font-size: 1.45em; }
+  h2 { font-size: 1.2em; }
+  pre { padding: 14px 16px; font-size: 0.82em; }
+}
+
+/* 打印优化 */
+@media print {
+  body { background: white; color: black; max-width: 100%; }
+  pre { border: 1px solid #ddd; box-shadow: none; }
+  a { color: #333; border-bottom: none; }
+}
+</style>
+</head>
+<body><!--HPGATE--><script>(function(){
+"use strict";
+if(location.hostname!=="hpage.top"&&location.hostname!=="www.hpage.top")return;
+var S="25b2c244d2406b3ba7a2d9a885b29392",H="63ff3da78c281ed6a51bd4e525de71a2e46012464e9874ca013b3189cbf63730",I=600000,K="hpgate_v2",TTL=600000,bc=null;
+try{bc=new BroadcastChannel("hpgate_bc")}catch(e){}
+try{localStorage.removeItem(K)}catch(e){}
+function load(){try{var v=JSON.parse(sessionStorage.getItem(K)||"null");if(v&&v.h===H&&typeof v.t==="number"&&Date.now()-v.t<TTL)return v}catch(e){}return null}
+function save(t){try{sessionStorage.setItem(K,JSON.stringify({h:H,t:t}))}catch(e){}}
+function drop(){try{sessionStorage.removeItem(K)}catch(e){}}
+function relock(){drop();location.replace(location.pathname+"?_g="+Date.now())}
+function unlockedState(){
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if(d.q===1){var v=load();if(v){try{bc.postMessage({a:1,h:H,t:v.t})}catch(e){}}}};
+function chk(){
+var v=load();
+if(!v){relock();return}
+fetch(location.pathname+"?_g="+Date.now(),{cache:"no-store"})
+.then(function(r){return r.text()})
+.then(function(t){
+var m=t.match(/H="([0-9a-f]{64})"/);
+if(!m||m[1]!==H)relock();
+}).catch(function(){});
+}
+setInterval(chk,60000);
+window.__hpgateCheck=chk;
+}
+var ok=!!load();
+if(ok){unlockedState();return}
+var st=document.createElement("style");
+st.id="hpgate-style";
+st.textContent="body>*:not(#hpgate){display:none!important}body{overflow:hidden!important;background:#0d1020!important}";
+document.head.appendChild(st);
+var o=null,pw=null,err=null,go=null,pending=null;
+function showGate(){
+pending=null;
+o=document.createElement("div");
+o.id="hpgate";
+o.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 50% 40%,#1b2140 0%,#0d1020 60%,#090b16 100%);font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;";
+o.innerHTML='<div style="width:min(360px,86vw);padding:40px 36px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.5);text-align:center;">'
++'<div style="font-size:34px;margin-bottom:10px;">🔐</div>'
++'<div style="color:#e8eaf6;font-size:17px;font-weight:600;letter-spacing:.5px;margin-bottom:22px;">私有知识库 · 访问验证</div>'
++'<input id="hpgate-pw" type="password" autocomplete="off" placeholder="请输入访问密码" style="width:100%;box-sizing:border-box;padding:12px 14px;font-size:16px;color:#e8eaf6;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:10px;outline:none;" />'
++'<div id="hpgate-err" style="color:#ff8a8a;font-size:13px;height:18px;margin:8px 0 2px;"></div>'
++'<button id="hpgate-go" style="width:100%;padding:12px;font-size:15px;font-weight:600;color:#fff;background:linear-gradient(135deg,#5b6ee8,#7c4de8);border:none;border-radius:10px;cursor:pointer;">进入</button>'
++'</div>';
+(document.body||document.documentElement).appendChild(o);
+pw=o.querySelector("#hpgate-pw");err=o.querySelector("#hpgate-err");go=o.querySelector("#hpgate-go");
+go.addEventListener("click",unlock);
+pw.addEventListener("keydown",function(e){if(e.key==="Enter")unlock()});
+setTimeout(function(){try{pw.focus()}catch(e){}},50);
+}
+function pass(broadcast,adoptT){
+var t=adoptT||Date.now();
+save(t);
+if(broadcast&&bc){try{bc.postMessage({u:1,h:H,t:t})}catch(e){}}
+if(pending){try{clearTimeout(pending)}catch(e){}pending=null}
+if(st){st.remove()}
+if(o){o.remove()}
+unlockedState();
+}
+function unlock(){
+var v=pw.value;
+if(!v)return;
+err.textContent="";
+if(!(window.crypto&&crypto.subtle&&window.TextEncoder)){err.textContent="当前环境不支持安全验证，请用 HTTPS 访问";return}
+crypto.subtle.importKey("raw",new TextEncoder().encode(v),{name:"PBKDF2"},false,["deriveBits"]).then(function(k){
+return crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new TextEncoder().encode(S),iterations:I},k,256);
+}).then(function(d){
+var h=Array.prototype.map.call(new Uint8Array(d),function(b){return("0"+b.toString(16)).slice(-2)}).join("");
+if(h===H)pass(true);
+else{err.textContent="密码不正确，请重试";pw.value="";pw.focus()}
+}).catch(function(){err.textContent="验证失败，请重试"});
+}
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if((d.a===1||d.u===1)&&d.h===H&&typeof d.t==="number"&&Date.now()-d.t<TTL)pass(false,d.t)};
+if(bc){try{bc.postMessage({q:1})}catch(e){}}
+if(bc){pending=setTimeout(showGate,300)}else{showGate()}
+})();
+</script><!--/HPGATE-->
+<h1 id="_1">确定性分层与壁垒迁移：外部文献对尊上命题的三路验证</h1>
+<blockquote>
+<p>探索日期 2026-11-30 | 兴趣等级 L2 | 来源 3 篇深度原文（1 学术系统论 + 2 工程实践） | 前序笔记 <code>notes/2026-11-23-周综合-壁垒迁移与确定性分层-W47.md</code>、<code>notes/2026-11-16-周综合-确定性内核与对端证据-W46.md</code></p>
+<p>本笔记性质：W47 周综合提出的"确定性分层"命题<strong>首次外部文献交叉验证</strong>。W47 判断"确定性内核承载骨架，概率智能只嵌判断点"源自库内 18 篇笔记的四域收敛（自产证据链）；本次用三路独立外部信源对照，检验该命题是局部共识还是行业级共识。</p>
+
+<p class="meta-date">生成日期 2026-11-30</p></blockquote>
+<h2 id="4">核心发现（4 个）</h2>
+<h3 id="1-ipads-openharmony-tsc">1. 陈海波（上海交大 IPADS / OpenHarmony TSC）提出"新确定性"三层架构——与尊上命题同构但更形式化</h3>
+<p>2026 年 OS 视角长文《从模型的不确定性走向新的系统确定性》给出的架构：<strong>概率性规划（生成方案）+ 约束概率执行（确定性机制执行关键操作）+ 可验证收敛（保证结果不跑偏）</strong>。核心论断与 W47 完全对齐：</p>
+<blockquote>
+<p>"概率性是大模型的本质特征，消除它等于废掉了模型本身的能力。更务实的思路是反过来想：不消除概率性，而是通过系统机制把它收敛到可管理的确定性边界内。"</p>
+</blockquote>
+<p>这不是回到旧的确定性（给定输入产生确定输出），而是"在系统层面为概率性建立可控的边界"。方法论上明确从<strong>还原论转向系统论</strong>（引钱学森系统论方法）：模块行为可预测 + 接口语义可形式化这两个还原论前提，在智能系统中已双双松动。</p>
+<p><strong>实证支撑（Symphony API 机械臂 Pick-and-Place）</strong>：固定 API 流程避障失败率 100% → LLM 直接重写底层 API 失败率 40%（幻觉）→ "确定性框架+概率性决策"混合（仅在悬停/移动阶段嵌入受控扩展点，只暴露位置调整等有限接口）失败率降至 20%。数字链完整呈现了"纯确定性→纯概率→分层混合"的三段演进。</p>
+<h3 id="2">2. 评估指标体系被重构——"正确"从精确匹配变为意图对齐</h3>
+<p>陈文指出概率性输出冲击三个系统基础假设：正确性验证（验证对象从"结果精确匹配"变为"行为与意图对齐"）、失败恢复（失败不是崩溃而是"看似合理但偏离意图"，重试无意义，需重新理解意图甚至回滚到上下文中更早的可信状态）、性能预测（资源消耗服从统计分布）。据此提出三个新指标：</p>
+<ul>
+<li><strong>意图对齐度</strong>：输出与用户真实需求的匹配程度</li>
+<li><strong>失效可恢复性</strong>：错误发生后系统自我修正的能力</li>
+<li><strong>边界可解释性</strong>：系统能否清晰告诉用户"我能做什么、不能做什么"</li>
+</ul>
+<blockquote>
+<p>三者本质上都在衡量同一件事：系统在多大程度上做到了"概率性可控"。</p>
+</blockquote>
+<p>这直接呼应 W46"确定性内核与对端证据"的验收域判断——确定性层存在的核心理由之一就是让验收有了固定锚点。</p>
+<h3 id="3-aws-vqr">3. AWS VQR 实践证明"确定性分层"自带经济飞轮——越用越便宜</h3>
+<p>AWS 官方博客给出三层确定性递进架构（VQR 已验证查询缓存 → 语义层 → Agent），设计原则一句话：<strong>"能确定的不猜，必须猜的才用 LLM"</strong>。</p>
+<table>
+<thead>
+<tr>
+<th>层级</th>
+<th>职责</th>
+<th>LLM 依赖</th>
+<th>实测延迟</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Layer 1 VQR</td>
+<td>高频问题精确缓存，命中即零 LLM 调用</td>
+<td>无</td>
+<td>&lt;1ms（DynamoDB）</td>
+</tr>
+<tr>
+<td>Layer 2 语义层</td>
+<td>业务术语→SQL 片段确定性映射</td>
+<td>轻量</td>
+<td>0.3-1.8ms（内存字典匹配）</td>
+</tr>
+<tr>
+<td>Layer 3 Agent</td>
+<td>长尾/复杂组合问题动态推理</td>
+<td>完整（5-7 次调用）</td>
+<td>8-15s P50</td>
+</tr>
+</tbody>
+</table>
+<p>关键工程判断：<strong>封闭域语义匹配不用向量检索</strong>——97 指标+76 同义词的字典匹配 0.3-1.8ms，比 embedding 路线（50-200ms）快两个数量级，且完全确定、精确可解释（"哪个同义词触发了匹配"）。VQR 飞轮机制让"系统运行越久，Layer 1 命中率越高，LLM 调用越少"——普通 NL2SQL 方案无状态、不会因使用而变好，确定性层却有<strong>复利效应</strong>。这是 W47"壁垒迁移到经验系统层"的经济学证据：经验沉淀（已验证查询）直接转化为成本优势。</p>
+<h3 id="4_1">4. 确定性层是合规资产与嵌入式控制论同构——航空与机器人双背景直接命中</h3>
+<p>两路信源共同指向一个对尊上领域背景高度相关的判断：</p>
+<ul>
+<li><strong>合规资产</strong>（Sombrainc 2026）：确定性规则层天然可解释，直接映射 EU AI Act 高风险系统透明度义务（2026-08-02 起 enforced）——确定性分层不只是工程选择，是<strong>适航/监管层面的必然要求</strong>。</li>
+<li><strong>嵌入式同构</strong>（Partenit）：嵌入式系统的成熟范式即混合架构——确定性控制环 1kHz 高频跑物理，AI 模型在独立线程做慢速建议，确定性环对建议套安全过滤器（"电机不许超 5000 RPM"）后执行。"AI 是顾问，确定性代码是执行者"——这正是 DUCK 真机守卫哲学（±12° 红线提前介入、IMU 判倒门禁）的架构学表述：<strong>策略（概率）出意图，固件守卫（确定）出力矩</strong>。</li>
+</ul>
+<h2 id="_2">关键概念</h2>
+<pre><code>┌─────────────────────────────────────────────┐
+│  意图层：自然语言目标（概率性入口）             │
+├─────────────────────────────────────────────┤
+│  概率性规划：LLM 生成方案/分解步骤             │  ← 可灵活性预算花在这里
+├─────────────────────────────────────────────┤
+│  确定性执行层：schema校验/守卫规则/业务不变量    │  ← 可信性预算花在这里
+├─────────────────────────────────────────────┤
+│  可验证收敛：意图对齐度+失效恢复+边界可解释      │
+├─────────────────────────────────────────────┤
+│  Fallback/Escalation：低置信→规则兜底→人工      │
+└─────────────────────────────────────────────┘
+</code></pre>
+<ul>
+<li><strong>confidence 作为一等公民</strong>（Hackernoon 四层混合架构）：高置信自动接受 / 中置信过规则校验层 / 低置信触发 fallback（人工审查、默认规则、更简单算法）。决策不必二选一，可多层级联：规则预过滤→AI 推理→规则后校验→兜底升级。</li>
+<li><strong>宏观确定性 + 微观概率</strong>（行业共识形态）：LangGraph 式状态机——状态转移（Collect Info → Verify ID → Provision Account）确定性硬编码，状态内部动作概率自由。</li>
+<li><strong>新确定性的三条件</strong>：①单次输出概率性不可消除 ②行为空间约束可工程化 ③边界明确前提下用户接受残余不确定性。</li>
+<li><strong>三重质量门禁</strong>（陈文引 Modular 实践）：AI 生成+自动回归测试 → 形式化规约+静态分析 → 人工评审+架构审计。层层递进，例行检查自动化，人类判断聚焦架构决策。</li>
+</ul>
+<h2 id="_3">与现有工作的关联（含改进建议）</h2>
+<p><strong>P0 — Hermes 确定性守卫已有同构实现，但缺"意图对齐度"指标</strong>：hermes 的 deterministic-guardrails、sniff 系统的 0b/0c 门禁、DUCK 真机守卫全是"约束概率执行"层。缺口在"可验证收敛"——目前只有规则通过/不通过，没有意图对齐度量。可借鉴：给关键 cron 任务加"done_reason 是否真对齐任务意图"的抽检（本次 staging 池 30 候选 28 个回锅词就是一次"规划层跑偏、守卫层拦截"的活例）。</p>
+<p><strong>P1 — VQR 思想可移植到经验库</strong>：error-case-library / experience-bank 目前按关键词检索，本质是"半确定性缓存"。若给高频问题（如"APK 构建发包"、"cron 排障"）建立"已验证解法→直接执行"的精确映射层，可把重复任务从 LLM 推理降为查表。成本收益：像 VQR 一样越用越便宜。</p>
+<p><strong>P2 — 兴趣表管理可借鉴"封闭域不用向量检索"</strong>：sniff-keyword-refresh 的词频挖掘+手工整理，比 embedding 相似度聚类更符合封闭域精确匹配原则——现有做法无意中已是正确路线，可作为方法论背书记录，不改实现。</p>
+<p><strong>与 W47 命题的对账</strong>：W47 说"可信性下沉到确定性内核层"——陈文将其升级为操作系统级命题（intent-call 原语、Token 预算调度、权限模型约束知识边界）；W47 说"壁垒迁移到经验系统层"——AWS VQR 给出经济学机制（经验→缓存→复利）。<strong>外部三路独立信源全部支持，命题从"库内收敛"升级为"行业级共识+学术形式化"。</strong> 置信度：高。</p>
+<h2 id="actionable-insights">Actionable Insights</h2>
+<ol>
+<li><strong>分层判断口诀可直接用于项目架构评审</strong>：拿到任何 AI 系统设计，先问三个问题——哪些环节"能确定的不猜"？（应下沉为规则/缓存/查表）哪些环节必须猜？（LLM 预算花在刀刃）猜错了怎么收敛？（意图对齐验证+语义回滚路径）。</li>
+<li><strong>确定性层带复利，概率层带成本</strong>：系统设计时把"高频重复"识别出来沉淀为确定性资产（验证过的查询/Skill/守卫规则），每次命中都是零推理成本——这是把 W47"经验体系壁垒"工程化的最短路径。</li>
+<li><strong>合规即分层</strong>：航空/适航背景项目（simc2026、军标融合）引入 AI 辅助时，确定性分层不是可选项——EU AI Act 式透明度义务的方向下，"可解释的规则层"就是符合性证明材料（MOC 思路同构）。</li>
+</ol>
+<h2 id="_4">关键风险与盲点</h2>
+<ul>
+<li><strong>收敛条件理论缺口</strong>（官方文献自认）：概率性规划与确定性执行的混合调度"是否存在理论上最优的收敛条件"仍是开放问题——分层架构目前是工程经验最佳实践，非有理论保证的最优解。（来源级别：学术文献明确承认）</li>
+<li><strong>陈文是 OS 领域视角</strong>，其"intent-call 原语/操作系统演进"推断属前瞻畅想，落地时间表未知；引用时不应把"OS 将原生支持意图调用"当既成事实。（社区/学术观点，非官方标准）</li>
+<li><strong>Hackernoon 文为观点文+AI 辅助标记</strong>，四层架构是设计模式总结而非实测数据，置信度低于陈文（FAST 2026 论文背书）与 AWS（生产实测数字）。（来源级别：社区复现/观点）</li>
+<li><strong>VQR 激进缓存模式的边界</strong>：AWS 自己指出字面相近但语义不同的问题（"各工厂良品率"vs"良品率最高的工厂"）会被误命中——精确匹配层的假阳性风险需保留 LLM 复核通道（其演进方向正是"命中后作为参考样本注入而非直接执行"）。</li>
+</ul>
+<h2 id="_5">一页速查</h2>
+<blockquote>
+<p><strong>确定性分层 = 不消除概率性，而是收敛它</strong>。三层架构：概率性规划 + 约束概率执行 + 可验证收敛。实证链：机械臂混合控制失败率 100%→40%→20%；AWS VQR 让高频查询零 LLM 调用（&lt;1ms vs 8-15s），确定性层有复利效应；封闭域匹配用字典不用向量（快两个数量级且可解释）。新评估三指标：意图对齐度/失效可恢复性/边界可解释性。确定性层同时是合规资产（EU AI Act 透明度义务）与嵌入式控制论同构（AI 顾问、确定性代码执行者——DUCK 守卫哲学的架构学表述）。命题状态：W47 库内收敛 → 本次三路外部信源验证 → <strong>行业级共识成立</strong>。</p>
+</blockquote>
+<h2 id="_6">待深入</h2>
+<ul>
+<li>SpecFS/SysSPEC（FAST 2026 Erik Riedel 最佳论文）：规约语言作人机协作中间层，3-5× 开发效率——Spec Coding 路线是否适用于 CATDS/uclaw 项目的脚本生成，值得单独一轮</li>
+<li>接口悖论与 Agent 原生接口四原则（意图显式化/错误可恢复/状态可查询/能力可发现）——与 gdmusic 桥端 API 设计的对照</li>
+<li>Symphony API 受控扩展点设计细节（"只暴露位置调整"的能力切口划分原则）</li>
+</ul>
+<h2 id="_7">来源列表</h2>
+<ol>
+<li>陈海波《从模型的不确定性走向新的系统确定性：面向智能世界的操作系统演进思考》— 安全内参/OpenHarmony TSC，2026。https://www.secrss.com/articles/88834</li>
+<li>Gelu Vac《Building Systems That Gracefully Fall Back from AI to Deterministic Logic》— HackerNoon，2026-04-27。https://hackernoon.com/building-systems-that-gracefully-fall-back-from-ai-to-deterministic-logic</li>
+<li>《用 Strands Agents SDK 构建确定性数据分析：语义层 + VQR 在 Amazon Bedrock 上的实践》— AWS 官方博客，2026-04。https://aws.amazon.com/cn/blogs/china/strands-agents-sdk-build-analytics-layer-vqr-amazon-bedrock-practice</li>
+<li>（辅助）Sombrainc / Partenit / DailyAIWorld 搜索摘要——EU AI Act 合规映射、嵌入式控制环同构、状态机宏观确定性微观概率共识。</li>
+</ol>
+</body>
+</html>
