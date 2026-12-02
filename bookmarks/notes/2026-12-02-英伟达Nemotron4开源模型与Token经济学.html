@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>英伟达Nemotron4开源模型与Token经济学</title>
+
+<meta property="og:title" content="英伟达Nemotron4开源模型与Token经济学" />
+<meta property="og:type" content="article" />
+<meta property="og:description" content="笔记 | academic" />
+<meta property="og:image" content="https://hpage.top/homepage/covers/academic.png" />
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+SC:wght@400..700&family=Noto+Serif+SC:wght@400..700&family=Space+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=DM+Sans:wght@400..700&family=Outfit:wght@400..700&family=Nunito:wght@400..700&family=Merriweather:wght@400..700&family=Playfair+Display:wght@400..700&family=Source+Sans+3:wght@400..700&family=Source+Serif+4:ital,wght@0,400..700;1,400..700&family=Fira+Code:wght@400..600&display=swap');
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Source Serif 4', 'Noto Serif SC', Georgia, serif;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  line-height: 1.85;
+  font-weight: 450;
+  color: #2c2c2c;
+  background: #faf8f5;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.75em;
+  font-weight: 700;
+  color: #8b1a1a;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0.6em;
+}
+
+/* ═══ 标题正式化（2026-08-19）：衬线字体+紧凑字距+适度收紧行高 ═══ */
+h1 {
+  font-family: 'Noto Serif SC', 'Source Serif 4', Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  font-size: 1.6em;
+}
+
+/* ═══ tag 行（2026-08-19）：原首行 #tag 被误解析为 h1，现降级为小号 chips ═══ */
+.tag-line {
+  font-size: 0.78em;
+  line-height: 2.1;
+  margin: 0 0 0.8em 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 10px;
+  background: #f7f5f0;
+  color: #a0522d;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  font-size: 0.92em;
+  line-height: 1.7;
+  border: 1px solid #a0522d30;
+}
+
+/* ═══ 生成日期徽标（2026-08-19）：tag 行下方 ═══ */
+.note-date {
+  font-size: 0.75em;
+  color: #2c2c2c88;
+  margin: -0.4em 0 1.2em 0;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.02em;
+}
+
+h2 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.35em;
+  font-weight: 600;
+  color: #8b1a1a;
+  margin-top: 1.8em;
+  margin-bottom: 0.5em;
+  border-bottom: 1px solid #e8e0d4;
+  padding-bottom: 6px;
+}
+
+h3 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.12em;
+  font-weight: 600;
+  color: #8b1a1acc;
+  margin-top: 1.4em;
+}
+
+h4 {
+  font-size: 1em;
+  font-weight: 600;
+  color: #8b1a1aaa;
+}
+
+a {
+  color: #8b4513;
+  text-decoration: none;
+  border-bottom: 1px solid #8b451330;
+  transition: border-color 0.2s;
+}
+
+a:hover {
+  border-bottom-color: #8b4513;
+}
+
+code {
+  background: #f7f5f0;
+  color: #9a5b13;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+}
+
+pre {
+  background: #3c3226;
+  color: #f5f0e8;
+  border: none;
+  padding: 20px 24px;
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.6;
+  font-size: 0.88em;
+  margin: 1.2em 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+blockquote {
+  border-left: 4px solid #a0522d;
+  margin: 1.2em 0;
+  padding: 12px 20px;
+  color: #2c2c2ccc;
+  background: #f5f0e8;
+  border-radius: 0 6px 6px 0;
+}
+
+/* ═══ 首块引用=元信息块：字号0.75em对齐日期徽标，日期并入末行（2026-08-20）═══ */
+body > blockquote:first-of-type {
+  font-size: 0.75em;
+  font-style: normal;
+  line-height: 1.7;
+  padding: 8px 16px;
+  margin: 0.6em 0 1.2em 0;
+  opacity: 0.92;
+}
+body > blockquote:first-of-type p { margin: 0.15em 0; }
+body > blockquote:first-of-type .meta-date {
+  font-size: 1em;
+  color: #2c2c2c88;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  letter-spacing: 0.02em;
+  margin: 0.5em 0 0 0;
+}
+
+/* ═══ 有序列表：点缀色序号（Punk微排风）— 数字徽章替代默认数字 ═══ */
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: 2em;
+  margin-bottom: 0.4em;
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #a0522d;
+  background: #a0522d18;
+  border-radius: 999px;
+}
+
+/* ═══ checkbox 任务清单：方框可视化（配合 md2html_batch 的 [ ]→checkbox 转换） ═══ */
+input[type="checkbox"] {
+  accent-color: #a0522d;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.45em;
+  flex-shrink: 0;
+}
+li:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  padding-left: 0;
+  margin-left: 0;
+}
+li:has(> input[type="checkbox"]) input {
+  margin-top: 0.42em;
+}
+
+/* ═══ 图片叙事：图片属于文章叙事的一部分，配呼吸空间 ═══ */
+img {
+  display: block;
+  margin: 1.5em auto;
+  max-width: 100%;
+  border-radius: 8px;
+}
+figure {
+  margin: 1.6em 0;
+}
+
+/* ═══ 代码块 macOS 窗口（Punk微排风）：主题色底 + 红黄绿三点 ═══ */
+pre {
+  position: relative;
+  padding-top: 30px;
+  border-radius: 10px;
+}
+pre::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: 20px 0 0 #febc2e, 40px 0 0 #28c840;
+}
+
+/* ═══ 删除线：失效内容标记（Punk微排） ═══ */
+del {
+  color: #2c2c2c88;
+  text-decoration-color: #a0522daa;
+}
+
+/* ═══ 列表悬挂缩进（修复长文本换行顶格）：适配移动端 + Punk微排序号风 ═══ */
+ul, ol {
+  padding-left: max(1em, min(1.5em, calc((100vw - 320px) * 0.05)));
+}
+li {
+  padding-right: 0.5em;
+  line-height: 1.65;
+}
+li > ul, li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0.3em;
+}
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0 !important;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: max(1.6em, calc((100vw - 320px) * 0.1));
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: clamp(0.7em, 2.5vw, 0.78em);
+  font-weight: 600;
+  color: #a0522d;
+  background: #a0522d18;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* ═══ table：样式化（2026-08-14 修复——曾误设 display:none 导致所有笔记表格隐形） ═══ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.4em 0;
+  font-size: 0.92em;
+  line-height: 1.55;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #e8e0d4;
+  border-radius: 6px;
+  font-feature-settings: 'tnum' 1, 'liga' 0;
+}
+th, td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid #e8e0d4;
+  display: table-cell;
+}
+th {
+  background: #f5f0e8;
+  font-weight: 600;
+  color: #a0522d;
+  border-bottom: 2px solid #a0522d;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #f5f0e880; }
+
+img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 8px 0;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: #e8e0d4;
+  margin: 2.5em 0;
+}
+
+ul, ol {
+  padding-left: 1.6em;
+}
+
+li { margin-bottom: 4px; }
+
+strong { color: #8b1a1a; }
+
+
+        h1 { font-style: italic; }
+        h1::before { content: '§ '; color: #a0522d40; font-size: 0.7em; vertical-align: middle; }
+        
+
+/* 响应式 */
+@media (max-width: 640px) {
+  body { padding: 20px 16px; }
+  h1 { font-size: 1.45em; }
+  h2 { font-size: 1.2em; }
+  pre { padding: 14px 16px; font-size: 0.82em; }
+}
+
+/* 打印优化 */
+@media print {
+  body { background: white; color: black; max-width: 100%; }
+  pre { border: 1px solid #ddd; box-shadow: none; }
+  a { color: #333; border-bottom: none; }
+}
+</style>
+</head>
+<body><!--HPGATE--><script>(function(){
+"use strict";
+if(location.hostname!=="hpage.top"&&location.hostname!=="www.hpage.top")return;
+var S="25b2c244d2406b3ba7a2d9a885b29392",H="63ff3da78c281ed6a51bd4e525de71a2e46012464e9874ca013b3189cbf63730",I=600000,K="hpgate_v2",TTL=600000,bc=null;
+try{bc=new BroadcastChannel("hpgate_bc")}catch(e){}
+try{localStorage.removeItem(K)}catch(e){}
+function load(){try{var v=JSON.parse(sessionStorage.getItem(K)||"null");if(v&&v.h===H&&typeof v.t==="number"&&Date.now()-v.t<TTL)return v}catch(e){}return null}
+function save(t){try{sessionStorage.setItem(K,JSON.stringify({h:H,t:t}))}catch(e){}}
+function drop(){try{sessionStorage.removeItem(K)}catch(e){}}
+function relock(){drop();location.replace(location.pathname+"?_g="+Date.now())}
+function unlockedState(){
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if(d.q===1){var v=load();if(v){try{bc.postMessage({a:1,h:H,t:v.t})}catch(e){}}}};
+function chk(){
+var v=load();
+if(!v){relock();return}
+fetch(location.pathname+"?_g="+Date.now(),{cache:"no-store"})
+.then(function(r){return r.text()})
+.then(function(t){
+var m=t.match(/H="([0-9a-f]{64})"/);
+if(!m||m[1]!==H)relock();
+}).catch(function(){});
+}
+setInterval(chk,60000);
+window.__hpgateCheck=chk;
+}
+var ok=!!load();
+if(ok){unlockedState();return}
+var st=document.createElement("style");
+st.id="hpgate-style";
+st.textContent="body>*:not(#hpgate){display:none!important}body{overflow:hidden!important;background:#0d1020!important}";
+document.head.appendChild(st);
+var o=null,pw=null,err=null,go=null,pending=null;
+function showGate(){
+pending=null;
+o=document.createElement("div");
+o.id="hpgate";
+o.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 50% 40%,#1b2140 0%,#0d1020 60%,#090b16 100%);font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;";
+o.innerHTML='<div style="width:min(360px,86vw);padding:40px 36px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.5);text-align:center;">'
++'<div style="font-size:34px;margin-bottom:10px;">🔐</div>'
++'<div style="color:#e8eaf6;font-size:17px;font-weight:600;letter-spacing:.5px;margin-bottom:22px;">私有知识库 · 访问验证</div>'
++'<input id="hpgate-pw" type="password" autocomplete="off" placeholder="请输入访问密码" style="width:100%;box-sizing:border-box;padding:12px 14px;font-size:16px;color:#e8eaf6;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:10px;outline:none;" />'
++'<div id="hpgate-err" style="color:#ff8a8a;font-size:13px;height:18px;margin:8px 0 2px;"></div>'
++'<button id="hpgate-go" style="width:100%;padding:12px;font-size:15px;font-weight:600;color:#fff;background:linear-gradient(135deg,#5b6ee8,#7c4de8);border:none;border-radius:10px;cursor:pointer;">进入</button>'
++'</div>';
+(document.body||document.documentElement).appendChild(o);
+pw=o.querySelector("#hpgate-pw");err=o.querySelector("#hpgate-err");go=o.querySelector("#hpgate-go");
+go.addEventListener("click",unlock);
+pw.addEventListener("keydown",function(e){if(e.key==="Enter")unlock()});
+setTimeout(function(){try{pw.focus()}catch(e){}},50);
+}
+function pass(broadcast,adoptT){
+var t=adoptT||Date.now();
+save(t);
+if(broadcast&&bc){try{bc.postMessage({u:1,h:H,t:t})}catch(e){}}
+if(pending){try{clearTimeout(pending)}catch(e){}pending=null}
+if(st){st.remove()}
+if(o){o.remove()}
+unlockedState();
+}
+function unlock(){
+var v=pw.value;
+if(!v)return;
+err.textContent="";
+if(!(window.crypto&&crypto.subtle&&window.TextEncoder)){err.textContent="当前环境不支持安全验证，请用 HTTPS 访问";return}
+crypto.subtle.importKey("raw",new TextEncoder().encode(v),{name:"PBKDF2"},false,["deriveBits"]).then(function(k){
+return crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new TextEncoder().encode(S),iterations:I},k,256);
+}).then(function(d){
+var h=Array.prototype.map.call(new Uint8Array(d),function(b){return("0"+b.toString(16)).slice(-2)}).join("");
+if(h===H)pass(true);
+else{err.textContent="密码不正确，请重试";pw.value="";pw.focus()}
+}).catch(function(){err.textContent="验证失败，请重试"});
+}
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if((d.a===1||d.u===1)&&d.h===H&&typeof d.t==="number"&&Date.now()-d.t<TTL)pass(false,d.t)};
+if(bc){try{bc.postMessage({q:1})}catch(e){}}
+if(bc){pending=setTimeout(showGate,300)}else{showGate()}
+})();
+</script><!--/HPGATE-->
+<h1 id="nemotron-4-token-gtc-dc">英伟达 Nemotron 4 开源模型与 Token 经济学（黄仁勋首次缺席的 GTC DC）</h1>
+<blockquote>
+<p>来源：微信公众号「量子位」（QbitAI，作者衡宇），二手转述英伟达 GTC DC 官方发布，未附一手链接<br />
+原文链接：https://mp.weixin.qq.com/s/X0p_6hHaopyGuna3E8BLRQ<br />
+收录日期：2026-12-02<br />
+信源分权：公众号=二手转述档；文中未公布的参数规模/架构细节/评测数字均为厂商预告口径，未经一手核验</p>
+
+<p class="meta-date">生成日期 2026-12-02</p></blockquote>
+<h1 id="ai-agent-token">AI #大模型 #英伟达 #开源模型 #Agent #Token经济学</h1>
+<h2 id="_1">定锚</h2>
+<ul>
+<li><strong>领域坐标</strong>：AI 基础设施 / 开源大模型 / Agent 时代推理经济学。</li>
+<li><strong>收录理由</strong>：Nemotron 4 主打「长程 Agent 任务经济性」+ 首个专用决策小模型（8B Decision），与库内 Agent 成本分层、模型分流路由笔记直接同题；轨道数据中心 Kyber Galaxy 是首个量产级太空算力信号。</li>
+<li><strong>场景锚点</strong>：后续做模型分流/成本优化选型时引用；判断「决策小模型+旗舰大模型」分层架构是否成为 2027 标配。</li>
+</ul>
+<h2 id="gtc-dc">内容整理：GTC DC 三条主线</h2>
+<h3 id="nemotron-4">主线一：Nemotron 4 家族（旗舰开源模型更新）</h3>
+<table>
+<thead>
+<tr>
+<th>规格</th>
+<th>定位</th>
+<th>状态</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Nemotron 4 Ultra</strong></td>
+<td>能力最强，复杂推理+高级任务规划</td>
+<td>明年初 Super 先发，Ultra/Lightning 随后</td>
+</tr>
+<tr>
+<td><strong>Nemotron 4 Super</strong></td>
+<td>主攻 Coding、企业知识工作、长程 Agent；吞吐量最高达同类 5 倍</td>
+<td>预计明年初推出</td>
+</tr>
+<tr>
+<td><strong>Nemotron 4 Lightning</strong></td>
+<td>成本最低，大批量高频常规任务</td>
+<td>未公布</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>全新架构：上下文越积越长仍保持高推理效率（长程 Agent 关键）。</li>
+<li>参数规模/架构细节/完整评测<strong>均未公布</strong>。</li>
+<li>技术铺垫（上一代 Nemotron 3 Super/Ultra）：LatentMoE（潜空间降维降低专家计算开销）+ MTP（多 Token 预测）+ 原生 NVFP4 预训练（低精度训练提升算力利用率）。</li>
+<li>开发者阵营：Mistral、Nous Research、Perplexity、NAVER、H Company、Baseten 提供数据/轨迹/环境；Cognition（Devin）、Databricks、Cartesia 新加入 Nemotron Coalition。</li>
+</ul>
+<h3 id="nemotron-35-decision8b">主线二：Nemotron 3.5 Decision（首个专用决策模型，8B）</h3>
+<ul>
+<li><strong>分工逻辑</strong>：工单分类、工具选择、「要不要动用更贵的推理算力」这类决策，不值得让旗舰模型 overthink——交给 8B 小模型。</li>
+<li>超出能力范围时可决定升级移交更强模型或转人工。</li>
+<li>副总裁 Kari Briski 比喻：「亲，别想太多（Don't overthink it）」。</li>
+<li>本月中旬预计开源，支持业务数据后训练与本地部署。</li>
+</ul>
+<h3 id="_2">主线三：垂直行业开源模型四连发</h3>
+<table>
+<thead>
+<tr>
+<th>方向</th>
+<th>模型</th>
+<th>要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>机器人</td>
+<td>GR00T 2</td>
+<td>基于 Cosmos 的世界动作模型（WAM），人类演示视频学灵巧操作+跨本体迁移；组装三种玩具加推理 Agent（任务拆解/进度检查/失败恢复）后成功率 71-84% → ≥97%</td>
+</tr>
+<tr>
+<td>自主移动</td>
+<td>Alpamayo 2 Edge</td>
+<td>车载自动驾驶模型扩展至工业车辆/人形/移动/四足机器人；机器人版 2B，面向物流/农业/矿山/建筑</td>
+</tr>
+<tr>
+<td>生物医药</td>
+<td>CodonFM 5B</td>
+<td>与 Arc Institute 共研，1B→5B，分析 RNA 隐蔽突变，辅助抗体/疫苗设计</td>
+</tr>
+<tr>
+<td>企业数据</td>
+<td>Kumo 模型及工具</td>
+<td>欺诈检测/信用风险/个性化推荐</td>
+</tr>
+</tbody>
+</table>
+<h3 id="one-more-thingkyber-galaxy">One More Thing：Kyber Galaxy 轨道数据中心</h3>
+<ul>
+<li>72 颗 Rubin GPU 经 NVLink 互联，机柜体积压至地面同类 1/3。</li>
+<li>太空散热：无空气对流 → 液冷回路 + 可展开散热器 + 热辐射排热；抗辐射/故障恢复/低放气材料。</li>
+<li>计划将 TensorRT-LLM、cuDNN 等 CUDA 生态搬上太空；2027 年由 SpaceX 发射。</li>
+</ul>
+<h3 id="_3">商业背景（原文口径，未核验）</h3>
+<ul>
+<li>拟 ~130 亿美元收购 Hugging Face（今年 9 月宣布，预期明年上半年完成）。</li>
+<li>数据中心及云算力五年承诺金额超 1000 亿美元，越来越多算力用于训练开源模型。</li>
+<li>黄仁勋春季 GTC 预言：每家 SaaS 变 Agent-as-a-Service；工程师年薪之外再配年薪一半的「年度 Token 预算」。</li>
+<li>商业闭环：开源模型越繁荣 → 企业自训/微调/部署需求越旺 → 全是英伟达的生意。</li>
+</ul>
+<h2 id="_4">查询拓展</h2>
+<ul>
+<li>Nemotron 4 官方发布（待 Super 上线后核参数规模与架构细节）：build.nvidia.com / Hugging Face nvidia org</li>
+<li>Nemotron 3.5 Decision 12 月中旬开源后的模型卡与后训练指南</li>
+<li>Kyber Galaxy 2027 SpaceX 发射计划跟踪</li>
+<li>GR00T 2 / Cosmos WAM 与库内机器人端侧算力笔记对照</li>
+</ul>
+<h2 id="_5">归纳总结</h2>
+<ol>
+<li><strong>竞争维度从「能力」转向「每 Token 成本」</strong>：Ultra/Super/Lightning 三档对应 Agent 任务的不同算力档位，英伟达公开卷吞吐量（5 倍）而非榜单分数——长程 Agent 一跑几天，Token 经济性成为第一性指标。</li>
+<li><strong>决策分层是 Token 经济学的落地形态</strong>：8B Decision 模型本质是「算账模型」——把低成本决策从旗舰模型剥离，构成 小模型决策 → 旗舰执行的二级调度，与业界 model routing 趋势合流。</li>
+<li><strong>开源是商业飞轮不是慈善</strong>：130 亿美元收购 HF + 1000 亿美元算力承诺的叙事下，开源模型繁荣直接放大 GPU/云需求，开源=获客漏斗。</li>
+<li><strong>算力形态突破大气层</strong>：Kyber Galaxy 把散热（辐射排热）/抗辐射/体积压缩作为工程约束重解，2027 发射是硬时间表。</li>
+</ol>
+<h2 id="_6">趋势判断</h2>
+<ul>
+<li><strong>决策小模型大概率成为 2027 Agent 栈标配</strong>：若 Nemotron 3.5 Decision 开源后企业后训练生态成型，「8B 调度 + 旗舰执行」将从英伟达自家叙事扩散为通用架构模式；反向信号是 Decision 下载量/微调案例长期低迷。</li>
+<li><strong>Agent 经济性指标化</strong>：各厂将陆续公布「每美元 Token 数」类指标取代纯 benchmark，基准测试话语权从学术榜转向成本榜。</li>
+<li><strong>算力上太空仍处叙事期</strong>：2027 发射是可证伪节点；散热/辐射/维护的工程风险未验证前，轨道数据中心对容量供给的实际贡献有限，信号价值大于产能价值。</li>
+<li><strong>黄仁勋个人秀缺席</strong>=英伟达叙事从「创始人魅力」转向「产品矩阵」，副总层级集体登台或成常态。</li>
+</ul>
+<h2 id="_7">关联分析</h2>
+<ul>
+<li>→ 机器人端侧算力选型-Jetson-RDK-RK-昇腾-Pi5横评：GR00T 2/Alpamayo 2 Edge 2B 的机器人侧模型小型化与本笔记的云侧 Token 分层是同一趋势的两端。</li>
+<li>→ HuggingFace-Harness适配器RL训练（2026-12-01）：若英伟达 130 亿美元收购 HF 落地，HF 生态的中立性是所有依赖 HF 的训练/分发链路的共同上游风险点。</li>
+<li>→ 库内模型分流/成本优化相关笔记：Nemotron 4 三档 + 8B Decision 组合可直接映射到本地模型分流选型表。</li>
+</ul>
+<h2 id="_8">拓展应用推荐</h2>
+<ul>
+<li><strong>模型分流表更新</strong>：Decision 开源后实测其分类/工具选择准确率与延迟，评估是否替换现有分流规则里的规则引擎/小模型档。</li>
+<li><strong>GR00T 2 跨本体技能迁移</strong>跟踪：WAM 从人类视频学操作 → 跨本体迁移，与真机 RL 训练链互补，值得关注其开源权重对本体现适配要求。</li>
+<li><strong>NVFP4 训练精度路线</strong>观察：低精度预训练若在 Super 评测中验证准确率无损，将影响后续本地推理量化的精度预算规划。</li>
+<li><strong>轨道数据中心</strong>仅作信号跟踪，不建议投入任何工程预研。</li>
+</ul>
+<h2 id="_9">指南分析</h2>
+<p>本文为新闻转述，无操作指南成分；可执行性判断：<br />
+- Nemotron 4：未发布，无可复现内容，等待 Super 明年初上线后按官方模型卡评估。<br />
+- Nemotron 3.5 Decision：本月中旬开源后可直接本地部署后训练——这是本笔记唯一近期可落地的动作项（见行动与回访）。<br />
+- 原文所有数字（5 倍吞吐、97% 组装成功率、72 GPU、1/3 体积）均为厂商口径未经独立核验，引用需标注。</p>
+<h2 id="_10">行动与回访</h2>
+<ul>
+<li><strong>P0（12 月中旬）</strong>：Nemotron 3.5 Decision 开源后拉模型卡+实测决策准确率/延迟，回填本笔记「查询拓展」并评估分流表更新。证伪条件：Decision 开源跳票或评测显示分类准确率不高于现有分流规则基线 → 放弃接入。</li>
+<li><strong>P1（明年初）</strong>：Nemotron 4 Super 发布后核参数规模/架构细节/评测数字，对原文预告口径做逐项核验（预期有出入，公众号数字系预告）。</li>
+<li><strong>P2（2027）</strong>：Kyber Galaxy SpaceX 发射是否兑现；收购 HF 是否按期完成（明年上半年）。</li>
+<li>回访节点：2026-12-20（Decision 开源窗口）。</li>
+</ul>
+</body>
+</html>
