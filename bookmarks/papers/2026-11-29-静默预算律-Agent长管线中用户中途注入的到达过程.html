@@ -1,4 +1,369 @@
-<!--HPGATE--><script>(function(){
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>静默预算律-Agent长管线中用户中途注入的到达过程</title>
+
+<meta property="og:title" content="静默预算律-Agent长管线中用户中途注入的到达过程" />
+<meta property="og:type" content="article" />
+<meta property="og:description" content="笔记 | cyber" />
+<meta property="og:image" content="https://hpage.top/homepage/covers/cyber.png" />
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+SC:wght@400..700&family=Noto+Serif+SC:wght@400..700&family=Space+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=DM+Sans:wght@400..700&family=Outfit:wght@400..700&family=Nunito:wght@400..700&family=Merriweather:wght@400..700&family=Playfair+Display:wght@400..700&family=Source+Sans+3:wght@400..700&family=Source+Serif+4:ital,wght@0,400..700;1,400..700&family=Fira+Code:wght@400..600&display=swap');
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Inter', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  line-height: 1.85;
+  font-weight: 450;
+  color: #1e293b;
+  background: #f0f4ff;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.75em;
+  font-weight: 700;
+  color: #1e1b4b;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0.6em;
+}
+
+/* ═══ 标题正式化（2026-08-19）：衬线字体+紧凑字距+适度收紧行高 ═══ */
+h1 {
+  font-family: 'Noto Serif SC', 'Source Serif 4', Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  font-size: 1.6em;
+}
+
+/* ═══ tag 行（2026-08-19）：原首行 #tag 被误解析为 h1，现降级为小号 chips ═══ */
+.tag-line {
+  font-size: 0.78em;
+  line-height: 2.1;
+  margin: 0 0 0.8em 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 10px;
+  background: #f1f0ff;
+  color: #7c3aed;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  font-size: 0.92em;
+  line-height: 1.7;
+  border: 1px solid #7c3aed30;
+}
+
+/* ═══ 生成日期徽标（2026-08-19）：tag 行下方 ═══ */
+.note-date {
+  font-size: 0.75em;
+  color: #1e293b88;
+  margin: -0.4em 0 1.2em 0;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.02em;
+}
+
+h2 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.35em;
+  font-weight: 600;
+  color: #1e1b4b;
+  margin-top: 1.8em;
+  margin-bottom: 0.5em;
+  border-bottom: 1px solid #e0e7ff;
+  padding-bottom: 6px;
+}
+
+h3 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.12em;
+  font-weight: 600;
+  color: #1e1b4bcc;
+  margin-top: 1.4em;
+}
+
+h4 {
+  font-size: 1em;
+  font-weight: 600;
+  color: #1e1b4baa;
+}
+
+a {
+  color: #6d28d9;
+  text-decoration: none;
+  border-bottom: 1px solid #6d28d930;
+  transition: border-color 0.2s;
+}
+
+a:hover {
+  border-bottom-color: #6d28d9;
+}
+
+code {
+  background: #f1f0ff;
+  color: #7c3aed;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+}
+
+pre {
+  background: #1e1b4b;
+  color: #e0e7ff;
+  border: none;
+  padding: 20px 24px;
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.6;
+  font-size: 0.88em;
+  margin: 1.2em 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+blockquote {
+  border-left: 4px solid #7c3aed;
+  margin: 1.2em 0;
+  padding: 12px 20px;
+  color: #1e293bcc;
+  background: #ede9fe;
+  border-radius: 0 6px 6px 0;
+}
+
+/* ═══ 首块引用=元信息块：字号0.75em对齐日期徽标，日期并入末行（2026-08-20）═══ */
+body > blockquote:first-of-type {
+  font-size: 0.75em;
+  font-style: normal;
+  line-height: 1.7;
+  padding: 8px 16px;
+  margin: 0.6em 0 1.2em 0;
+  opacity: 0.92;
+}
+body > blockquote:first-of-type p { margin: 0.15em 0; }
+body > blockquote:first-of-type .meta-date {
+  font-size: 1em;
+  color: #1e293b88;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  letter-spacing: 0.02em;
+  margin: 0.5em 0 0 0;
+}
+
+/* ═══ 有序列表：点缀色序号（Punk微排风）— 数字徽章替代默认数字 ═══ */
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: 2em;
+  margin-bottom: 0.4em;
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #7c3aed;
+  background: #7c3aed18;
+  border-radius: 999px;
+}
+
+/* ═══ checkbox 任务清单：方框可视化（配合 md2html_batch 的 [ ]→checkbox 转换） ═══ */
+input[type="checkbox"] {
+  accent-color: #7c3aed;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.45em;
+  flex-shrink: 0;
+}
+li:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  padding-left: 0;
+  margin-left: 0;
+}
+li:has(> input[type="checkbox"]) input {
+  margin-top: 0.42em;
+}
+
+/* ═══ 图片叙事：图片属于文章叙事的一部分，配呼吸空间 ═══ */
+img {
+  display: block;
+  margin: 1.5em auto;
+  max-width: 100%;
+  border-radius: 8px;
+}
+figure {
+  margin: 1.6em 0;
+}
+
+/* ═══ 代码块 macOS 窗口（Punk微排风）：主题色底 + 红黄绿三点 ═══ */
+pre {
+  position: relative;
+  padding-top: 30px;
+  border-radius: 10px;
+}
+pre::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: 20px 0 0 #febc2e, 40px 0 0 #28c840;
+}
+
+/* ═══ 删除线：失效内容标记（Punk微排） ═══ */
+del {
+  color: #1e293b88;
+  text-decoration-color: #7c3aedaa;
+}
+
+/* ═══ 列表悬挂缩进（修复长文本换行顶格）：适配移动端 + Punk微排序号风 ═══ */
+ul, ol {
+  padding-left: max(1em, min(1.5em, calc((100vw - 320px) * 0.05)));
+}
+li {
+  padding-right: 0.5em;
+  line-height: 1.65;
+}
+li > ul, li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0.3em;
+}
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0 !important;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: max(1.6em, calc((100vw - 320px) * 0.1));
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: clamp(0.7em, 2.5vw, 0.78em);
+  font-weight: 600;
+  color: #7c3aed;
+  background: #7c3aed18;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* ═══ table：样式化（2026-08-14 修复——曾误设 display:none 导致所有笔记表格隐形） ═══ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.4em 0;
+  font-size: 0.92em;
+  line-height: 1.55;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #e0e7ff;
+  border-radius: 6px;
+  font-feature-settings: 'tnum' 1, 'liga' 0;
+}
+th, td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid #e0e7ff;
+  display: table-cell;
+}
+th {
+  background: #ede9fe;
+  font-weight: 600;
+  color: #7c3aed;
+  border-bottom: 2px solid #7c3aed;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #ede9fe80; }
+
+img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 8px 0;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: #e0e7ff;
+  margin: 2.5em 0;
+}
+
+ul, ol {
+  padding-left: 1.6em;
+}
+
+li { margin-bottom: 4px; }
+
+strong { color: #1e1b4b; }
+
+
+        h1::after { content: ''; display: block; width: 60px; height: 3px; background: #7c3aed; margin-top: 10px; border-radius: 2px; }
+        .badge { display: inline-block; background: #7c3aed15; color: #7c3aed; padding: 2px 10px; border-radius: 12px; font-size: 0.75em; margin-right: 6px; }
+        
+
+/* 响应式 */
+@media (max-width: 640px) {
+  body { padding: 20px 16px; }
+  h1 { font-size: 1.45em; }
+  h2 { font-size: 1.2em; }
+  pre { padding: 14px 16px; font-size: 0.82em; }
+}
+
+/* 打印优化 */
+@media print {
+  body { background: white; color: black; max-width: 100%; }
+  pre { border: 1px solid #ddd; box-shadow: none; }
+  a { color: #333; border-bottom: none; }
+}
+</style>
+</head>
+<body><!--HPGATE--><script>(function(){
 "use strict";
 if(location.hostname!=="hpage.top"&&location.hostname!=="www.hpage.top")return;
 var S="25b2c244d2406b3ba7a2d9a885b29392",H="63ff3da78c281ed6a51bd4e525de71a2e46012464e9874ca013b3189cbf63730",I=600000,K="hpgate_v2",TTL=600000,bc=null;
@@ -77,3 +442,62 @@ if(bc){try{bc.postMessage({q:1})}catch(e){}}
 if(bc){pending=setTimeout(showGate,300)}else{showGate()}
 })();
 </script><!--/HPGATE-->
+<h1 id="agent">静默预算律：Agent 长管线中用户中途注入的到达过程</h1>
+<blockquote>
+<p><strong>原文链接</strong>：本论文为原创研究，基于研究者自有生产遥测数据（50 天人机协作消息库）完成，无外部原文；查新证据链见研究者本地研究档案 novelty_check_2026-11-29_silence-budget-law。</p>
+
+<p class="meta-date">生成日期 2026-11-29</p></blockquote>
+<p><strong>摘要</strong>：针对人机协作 Agent 管线中用户中途注入（mid-turn injection）何时发生、受何驱动缺乏生产环境定量刻画的问题，本文对一个生产人机协作系统的连续 50 天遥测（4 126 个执行轮次、288 次中途注入）进行到达过程分析。方法上，以"自最近可见输出的静默时长"与"管线工具链长度"为核心变量，构造注入概率与静默风险率的非参数估计，并利用两次治理制度变迁构成自然实验。结果显示：注入事件的中位静默时长为 247 s（P25–P75：123–466 s），跨治理制度稳定，支持"个人静默预算"假说；静默风险率呈"预热—平台—脱离"三段形态；轮次注入概率随工具链长度近对数线性上升（每倍增约 ×2，从 3.5% 升至 33%–50%）；约七成注入为新指令而非状态查询。进度推送制度期注入率较基线下降约 25%–41%。结果表明用户注入是长管线的统计必然而非异常，管线设计应以"推送周期小于静默预算、可中断性优先"为一级约束。</p>
+<p><strong>关键词</strong>：人机协作；LLM Agent；中途注入；静默预算；到达过程</p>
+<h2 id="1">1 引言</h2>
+<p>2026 年的 LLM Agent 系统已普遍进入长程执行形态：一次任务往往包含数十至上百次工具调用，持续时间从数分钟到数小时。在这一形态下，用户与 Agent 的交互不再局限于"提交—等待—接收"的回合制，而是在 Agent 执行中途持续发生：用户发出新指令、纠正方向、查询状态。这类发生在执行轮次内部的用户消息（本文称"中途注入"，mid-turn injection）对管线设计提出了可中断性、状态保持与注意力管理的硬要求。</p>
+<p>现有研究集中处理注入的"接收侧"与"机器侧"：可中断 Agent 的基准评测[1]、流式执行理论[2]、可恢复执行基础设施[3]，以及由转向 Agent 或守护模型决定何时干预的机器监督方案[4-5]。与之互补的"人侧"问题——真实用户在何时、以何种速率、受何种变量驱动向运行中的管线注入消息——在检索范围内缺乏基于生产遥测的定量刻画。从业者层面对此只有启发式表述（如"干预前最少观察 2 分钟"[6]），人因学经典（监督控制与自动化层级理论[7-8]）则早于 LLM 管线语境，未提供注入到达的量化规律。</p>
+<p>本文基于一个生产人机协作系统（单用户—单 Agent 对偶，飞书网关接入）连续 50 天的完整消息遥测，提出并检验"静默预算律"：用户中途注入的到达主要由自 Agent 最近可见输出的静默时长驱动，个人静默预算（注入时中位静默时长）跨任务类型与治理制度稳定。本文贡献有三：</p>
+<ol>
+<li>首次在生产人机对偶遥测上刻画中途注入的到达过程：288 次注入事件、4 126 个轮次的暴露表，给出静默分布（中位 247 s）、静默风险率三段形态与日内节律，支持静默预算跨制度稳定（P0 期中位 266 s、P1 期 250 s、P2 期 192 s）。</li>
+<li>量化注入概率对管线长度的依存：轮次注入概率随工具链长度近对数线性上升（每倍增约 ×2），从 ≤20 次调用的 3.5% 升至 100 次以上的 33%–50%；结合注入构成（71%–76% 为新指令）证明注入是长管线的统计必然，其根源是用户任务生成率超过管线消化率。</li>
+<li>利用两次治理制度变迁（等待纪律与进度推送令）构成的自然实验，给出制度响应的关联性证据：进度推送制度期注入率较基线下降约 25%（轮次口径）至 41%（日历口径），并推导出可操作的设计约束——可见输出推送周期必须小于个人静默预算。</li>
+</ol>
+<h2 id="2">2 相关工作</h2>
+<p><strong>Agent 侧接收注入</strong>。Zou 等[1]提出 InterruptBench，在长程 Web 导航中形式化三类用户中途干预（追加、修改、撤回）并评测 Agent 的适应与恢复效率；Zhai 等[2]给出流式执行理论，主张执行与干预作为并发进程共享双向信道；Zhang 等[3]的 AgentRewind 提供对齐检查点以支持注入后的回滚恢复。这一线回答"注入到达后系统如何承接"，其注入时机均为实验设计所给定，不构成对真实到达过程的测量。</p>
+<p><strong>Agent 主动打断人</strong>。Zhang 等[9]为主动型 Agent 分配"打断预算"以决定何时打扰用户；Dong 等[10]以信息价值框架规约人—Agent 通信时机。方向与本命题相反（Agent→人），其"interruption budget"一词与本文"静默预算"（silence budget）概念不同：前者约束机器发言，本文度量人类到达。</p>
+<p><strong>机器侧监督与升级</strong>。Shen 等[4]训练转向 Agent 在多智能体执行中决定是否与如何干预；Chen 等[5]的 Safety Sentry 以执行—询问—拒绝路由决定何时升级至人；OnTrack[11]对流式轨迹做实时监测与干预。均为机器决策，不涉及人的到达节律。</p>
+<p><strong>经典人因学</strong>。Parasuraman、Sheridan 与 Wickens[7]的自动化类型—层级模型与 Sheridan、Verplank[8]的监督控制理论刻画人监控自动化系统的采样行为，是本文"静默触发到达"的经典对应物；但经典对象是连续过程显示与告警系统，未涉及对话式 Agent 管线，也未给出注入到达的分布规律。</p>
+<p><strong>从业者启发式</strong>。Agent 运维社区以经验规则规定干预时机（如最小观察窗 120 s[6]）、Claude Code 等产品文档允许执行中途转向[12]；语音域的 barge-in 机制处理秒级话轮打断。上述均为机制说明或启发式，缺乏到达过程的定量证据。本文与其最小观察窗启发式定性一致，并以 50 天生产遥测给出分布级支撑。</p>
+<p>综上，检索范围内未发现以生产遥测度量"用户中途注入到达过程"的同命题工作；本文填补该空缺，并与接收侧基础设施形成互补闭环。</p>
+<h2 id="3">3 数据与方法</h2>
+<p><strong>数据源</strong>。Hermes Agent 生产库 state.db 的 messages 表（4.2 GB、281 714 条消息），覆盖单一用户—单一 Agent 对偶经飞书网关的全部交互。运行时对执行轮次中途到达的用户消息以固定包装标记（out-of-band 标记）结构化写入，使注入事件可精确识别；事件按（会话标识，时间戳）去重。</p>
+<p><strong>观察窗口与口径</strong>。2026-10-09 至 2026-11-28（50 天），37 个含注入的飞书会话。轮次（turn）定义为相邻两条非注入用户消息之间的执行区间；轮次暴露表覆盖同窗口全部飞书会话共 4 126 个轮次。管线长度以轮次内工具调用次数为代理变量，辅以轮次时长交叉验证。</p>
+<p><strong>变量定义</strong>。静默时长 s 定义为注入时刻减去同轮次内最近一条可见 assistant 消息（含文本内容、不含纯工具调用发射）的时刻；工具链长度 k 为注入时刻前本轮次累计工具调用数。注入分类按关键词规则分四类：新指令、方向纠偏、状态查询、续行确认（分类规则与脚本随数据集持久化[13]）。</p>
+<p><strong>统计方法</strong>。分桶估计轮次注入概率 P(注入≥1 | k 分桶)；以对数—logit 线性近似拟合 P 随 k 的增长；静默风险率 h(s) 以"静默 s 处事件数 / 该静默水平上的轮次—分钟暴露量"作非参数估计；治理制度分三窗：P0（&lt;10-27，无制度约束）、P1（10-27 至 11-15，等待纪律确立：静默约 3 min 须主动报进度）、P2（≥11-16，推送令加严：禁前台轮询刷屏、长等待改后台任务加一次性推送、长跑任务零 token 心跳）。</p>
+<p><strong>有效性预声明</strong>。单被试对偶使结论限定于个人层面规律；长静默观测受轮次自然终止截断；制度效应为自然实验，存在任务强度混杂（P2 期日均轮次 82→65）；可见输出以消息表可见性字段近似，个别 MEDIA 推送时间可能存在秒级偏差。</p>
+<h2 id="4">4 案例验证</h2>
+<h3 id="41">4.1 到达过程与静默预算</h3>
+<p>288 次注入的静默时长分布：中位 247 s，P25=123 s，P75=466 s，P90=874 s，61% 的注入发生于静默超过 180 s 之后。分窗口看，注入时中位静默 P0=266 s、P1=250 s、P2=192 s：跨治理制度稳定于 3–4.5 分钟带内，与该用户文档化的"静默约 3 min 即查岗"纪律一致，构成"个人静默预算"的经验定义（本文记 τ̂≈247 s）。</p>
+<p>静默风险率呈三段形态：s&lt;30 s 时 h≈0.0002 事件/轮次·分钟（用户与 Agent 正在快速对话，注入几率为零）；60–420 s 进入平台期 h≈0.008–0.013（用户注意到静默并开始到达，峰值在 150–180 s 桶的 0.0129）；s&gt;600 s 后衰减至 0.0014–0.0032（条件于"尚未注入"，长时间静默后用户脱离监控，对应离席而非耐心）。该形态与监督控制经典中操作员的间歇采样行为一致[7-8]，但给出了 LLM 管线语境下的首个分布级估计。日内节律上，注入集中于 06–08 时（58 次）、13 时前后（30 次）与 19–22 时（89 次），深夜至凌晨（01–05 时）仅 1 次，符合用户作息对到达过程的调制。</p>
+<h3 id="42">4.2 注入概率对管线长度的依存</h3>
+<p>按工具链长度分桶的轮次注入概率单调上升：≤20 次调用 3.5%（111/3 215）、20–40 次 13.4%、40–60 次 14.9%、60–80 次 22.7%、80–100 次 26.8%、100–120 次 33.3%（4/12）。对数—logit 拟合斜率 0.747（R²=0.57）；剔除一个含 31 个超长轮次的过夜单会话后斜率升至 0.973（R²=0.60），即工具数每倍增注入几率约 ×1.96，120–140 次桶达 50%（3/6）。≥140 次桶回落（1/9），经溯源系多个过夜看护会话：其中单一会话的 22 个超长轮次零注入，该会话配有独立守望通道，提示"专用监控分道"对人工注入存在替代，此观察样本小（n=9），仅记录不立论。轮次时长口径交叉验证一致：5 min 以下轮次注入率 2.3%（74/3 164），5–10 min 12.8%，25–30 min 43.8%，30–35 min 71.4%（5/7）。</p>
+<p>注入构成进一步揭示机制：新指令占 71%–76%（跨制度窗口稳定：P0 71%、P1 76%、P2 70%），方向纠偏约 12%，状态查询仅 10%–14%，续行确认 2%–5%。即约四分之三的中途注入并非对管线的质疑，而是新任务的插入——用户的任务生成率超过管线消化率，注入因此是长管线的统计必然而非异常。</p>
+<h3 id="43">4.3 制度自然实验</h3>
+<p>两个制度断点提供了关联性证据。P0→P1（等待纪律确立）注入率不降反升（5.56→7.25 次/日；每百轮次 6.76→8.05），与该窗口恰逢高强度训练盯守期、任务密度上升相符（日均轮次 82→90）。P1→P2（推送令：禁前台轮询刷屏、长等待后台化加一次性推送、长跑零 token 心跳）注入率显著回落：日历口径 3.31 次/日（较 P0 −41%，较 P1 −54%），轮次口径每百轮次 5.09（较 P0 −25%）；注入时中位静默同步缩短（250→192 s）。需要诚实指出：注入类别构成在 P2 期未变（状态查询占比 10%→14% 未降），故回落不能归因于"查岗被推送消除"单一机制，任务强度（P2 期日均轮次降至 65）与推送制度构成联合效应；本文将其报告为制度响应的关联性证据而非因果估计。即便按最保守口径，长管线在无推送条件下的注入几率仍达 13%–50%（4.2 节），设计推论因此成立：<strong>可见输出推送周期应小于个人静默预算 τ̂</strong>（本对偶中即 &lt;247 s，与既有 3 min 纪律相容），且超长管线应默认携带心跳或专用分道。</p>
+<h3 id="44">4.4 与本周笔记群的对照</h3>
+<p>本周笔记群（W47，20 篇）为上述定律提供了体系性对照。其一，W47 周综合的核心结构判断——"可信性下沉到确定性内核层"——在本文获得人面机制：进度推送正是确定性内核面向人的输出形态，其周期约束由人的静默预算（而非机器能力）给定。其二，Antigravity Swarm 黑板架构笔记记录的"两个 JSON 一个 JSONL、零轮询、StopHook 事件驱动"是同一问题在 Agent—Agent 侧的同构解：以事件推送替代轮询，恰对应本文"推送替代查岗"的人—机侧结论，两侧共享"静默预算"这一稀缺资源。其三，李彦宏智能组织三原则与 OpenClaw 创始人谈主动性两篇笔记从组织侧印证注入构成数据：当一线执行体（人或 Agent）消化率低于上层任务生成率时，中途插入新任务成为常态而非例外，可中断性与进度可见因此是协作基础设施而非增值功能。其四，具体注入实例与笔记记载的纪律闭环互证：如"你这每次构建完为啥不主动给我发 APK 呢"（2026-11-28，纠偏类）直接对应交付推送纪律的成因；"继续"（2026-10-21，静默 881 s 后）对应长静默后的复联型续行；"赶快转正常训练吧，你又摸索了一下午了，浪费了很多钱"（2026-10-10，静默 272 s、工具链 20）对应纠偏类注入的典型静默带（中位 266 s）。上述实例说明注入文本、静默时长与后续制度变迁三者构成完整的行为—制度反馈链。</p>
+<h2 id="5">5 结论与展望</h2>
+<p>本文对一个生产人机协作对偶 50 天遥测中的 288 次中途注入进行到达过程分析，提出并经验支持"静默预算律"：注入到达由可见输出静默时长驱动，个人静默预算中位约 247 s 且跨治理制度稳定；注入概率随管线长度近对数线性上升，长管线的注入是统计必然；进度推送制度与注入率下降 25%–41% 相伴出现。设计含义有三：推送周期小于静默预算；超长管线默认可中断并携带心跳；监控分道可替代人工注入但需独立证据。</p>
+<p>局限与展望：其一，单被试对偶，τ̂ 是个人参数而非人群常数，跨用户分布有待多对偶重复；其二，制度效应为自然实验，-25% 至 -41% 是关联区间，需受控 A/B 推送周期实验完成因果归因；其三，可见输出的操作定义基于消息表可见性字段，未含渲染层延迟；其四，静默预算与任务类型的独立性检验受分类规则噪声限制，四类关键词分类的混淆矩阵未做人工复核。后续工作将把静默预算估计嵌入网关层作在线参数，与接收侧可中断基础设施[1-3]联合设计"预算感知的推送调度"，并检验监控分道替代假设在更大样本下是否成立。</p>
+<h2 id="_1">参考文献</h2>
+<p>[1] Zou H P, Miao C, Huang W C, et al. When users change their mind: evaluating interruptible agents in long-horizon web navigation[PP]. arXiv: 2604.00892, 2026. DOI: 10.48550/arXiv.2604.00892.</p>
+<p>[2] Zhai Z Y, Li M, Wang X. Revisable by design: a theory of streaming LLM agent execution[PP]. arXiv: 2604.23283, 2026. DOI: 10.48550/arXiv.2604.23283.</p>
+<p>[3] Zhuang Y, Chen K F, Duan Y T, et al. AgentRewind: recoverable execution for long-horizon LLM agents[PP]. arXiv: 2608.14380, 2026. DOI: 10.48550/arXiv.2608.14380.</p>
+<p>[4] Shen L Y, Gong Y X, Zhang Y, et al. Learning to steer LLM agents and multi-agent systems[PP]. arXiv: 2610.22316, 2026. DOI: 10.48550/arXiv.2610.22316.</p>
+<p>[5] Chen T Y, Hu C J, Wang W J. Safety sentry: context-aware human intervention via execute-ask-refuse routing[PP]. arXiv: 2607.13594, 2026. DOI: 10.48550/arXiv.2607.13594.</p>
+<p>[6] Keep My Claw. When should you interrupt an AI agent running in production?[EB/OL]. (2026)[2026-11-29]. https://keepmyclaw.com/blog/ai-agent-intervention-timing.</p>
+<p>[7] Parasuraman R, Sheridan T B, Wickens C D. A model for types and levels of human interaction with automation[J]. IEEE Transactions on Systems, Man, and Cybernetics—Part A: Systems and Humans, 2000, 30(3): 286-297. DOI: 10.1109/3468.844354.</p>
+<p>[8] Sheridan T B, Verplank W L. Human and computer control of undersea teleoperators[R]. Cambridge, MA: MIT Man-Machine Systems Laboratory, 1978.</p>
+<p>[9] Zhang X M, Rezaeian A H, Ballesteros M, et al. Ask less, ask better: allocating user attention in proactive LLM agents with interruption budgets[PP]. arXiv: 2610.24411, 2026. DOI: 10.48550/arXiv.2610.24411.</p>
+<p>[10] Dong Y R, Hu T, Zheng H, et al. Value of information: a framework for human-agent communication[PP]. arXiv: 2601.06407, 2026. DOI: 10.48550/arXiv.2601.06407.</p>
+<p>[11] Barazandeh B, Swanson C, Kulkarni C, et al. OnTrack: real-time monitoring and intervention in LLM agent trajectories via streaming structure-aware optimal transport[PP]. arXiv: 2610.12375, 2026. DOI: 10.48550/arXiv.2610.12375.</p>
+<p>[12] Anthropic. Claude Code best practices[EB/OL]. [2026-11-29]. https://www.anthropic.com/engineering/claude-code-best-practices.</p>
+<p>[13] 静默预算律研究数据集与提取脚本[DS]. 研究者本地研究档案, 2026.</p>
+</body>
+</html>
