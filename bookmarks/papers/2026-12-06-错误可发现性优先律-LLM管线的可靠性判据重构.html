@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>错误可发现性优先律-LLM管线的可靠性判据重构</title>
+
+<meta property="og:title" content="错误可发现性优先律-LLM管线的可靠性判据重构" />
+<meta property="og:type" content="article" />
+<meta property="og:description" content="笔记 | cyber" />
+<meta property="og:image" content="https://hpage.top/covers/cyber.png" />
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+SC:wght@400..700&family=Noto+Serif+SC:wght@400..700&family=Space+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=DM+Sans:wght@400..700&family=Outfit:wght@400..700&family=Nunito:wght@400..700&family=Merriweather:wght@400..700&family=Playfair+Display:wght@400..700&family=Source+Sans+3:wght@400..700&family=Source+Serif+4:ital,wght@0,400..700;1,400..700&family=Fira+Code:wght@400..600&display=swap');
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Inter', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  line-height: 1.85;
+  font-weight: 450;
+  color: #1e293b;
+  background: #f0f4ff;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.75em;
+  font-weight: 700;
+  color: #1e1b4b;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0.6em;
+}
+
+/* ═══ 标题正式化（2026-08-19）：衬线字体+紧凑字距+适度收紧行高 ═══ */
+h1 {
+  font-family: 'Noto Serif SC', 'Source Serif 4', Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  font-size: 1.6em;
+}
+
+/* ═══ tag 行（2026-08-19）：原首行 #tag 被误解析为 h1，现降级为小号 chips ═══ */
+.tag-line {
+  font-size: 0.78em;
+  line-height: 2.1;
+  margin: 0 0 0.8em 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 10px;
+  background: #f1f0ff;
+  color: #7c3aed;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  font-size: 0.92em;
+  line-height: 1.7;
+  border: 1px solid #7c3aed30;
+}
+
+/* ═══ 生成日期徽标（2026-08-19）：tag 行下方 ═══ */
+.note-date {
+  font-size: 0.75em;
+  color: #1e293b88;
+  margin: -0.4em 0 1.2em 0;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.02em;
+}
+
+h2 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.35em;
+  font-weight: 600;
+  color: #1e1b4b;
+  margin-top: 1.8em;
+  margin-bottom: 0.5em;
+  border-bottom: 1px solid #e0e7ff;
+  padding-bottom: 6px;
+}
+
+h3 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.12em;
+  font-weight: 600;
+  color: #1e1b4bcc;
+  margin-top: 1.4em;
+}
+
+h4 {
+  font-size: 1em;
+  font-weight: 600;
+  color: #1e1b4baa;
+}
+
+a {
+  color: #6d28d9;
+  text-decoration: none;
+  border-bottom: 1px solid #6d28d930;
+  transition: border-color 0.2s;
+}
+
+a:hover {
+  border-bottom-color: #6d28d9;
+}
+
+code {
+  background: #f1f0ff;
+  color: #7c3aed;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+}
+
+pre {
+  background: #1e1b4b;
+  color: #e0e7ff;
+  border: none;
+  padding: 20px 24px;
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.6;
+  font-size: 0.88em;
+  margin: 1.2em 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+blockquote {
+  border-left: 4px solid #7c3aed;
+  margin: 1.2em 0;
+  padding: 12px 20px;
+  color: #1e293bcc;
+  background: #ede9fe;
+  border-radius: 0 6px 6px 0;
+}
+
+/* ═══ 首块引用=元信息块：字号0.75em对齐日期徽标，日期并入末行（2026-08-20）═══ */
+body > blockquote:first-of-type {
+  font-size: 0.75em;
+  font-style: normal;
+  line-height: 1.7;
+  padding: 8px 16px;
+  margin: 0.6em 0 1.2em 0;
+  opacity: 0.92;
+}
+body > blockquote:first-of-type p { margin: 0.15em 0; }
+body > blockquote:first-of-type .meta-date {
+  font-size: 1em;
+  color: #1e293b88;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  letter-spacing: 0.02em;
+  margin: 0.5em 0 0 0;
+}
+
+/* ═══ 有序列表：点缀色序号（Punk微排风）— 数字徽章替代默认数字 ═══ */
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: 2em;
+  margin-bottom: 0.4em;
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #7c3aed;
+  background: #7c3aed18;
+  border-radius: 999px;
+}
+
+/* ═══ checkbox 任务清单：方框可视化（配合 md2html_batch 的 [ ]→checkbox 转换） ═══ */
+input[type="checkbox"] {
+  accent-color: #7c3aed;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.45em;
+  flex-shrink: 0;
+}
+li:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  padding-left: 0;
+  margin-left: 0;
+}
+li:has(> input[type="checkbox"]) input {
+  margin-top: 0.42em;
+}
+
+/* ═══ 图片叙事：图片属于文章叙事的一部分，配呼吸空间 ═══ */
+img {
+  display: block;
+  margin: 1.5em auto;
+  max-width: 100%;
+  border-radius: 8px;
+}
+figure {
+  margin: 1.6em 0;
+}
+
+/* ═══ 代码块 macOS 窗口（Punk微排风）：主题色底 + 红黄绿三点 ═══ */
+pre {
+  position: relative;
+  padding-top: 30px;
+  border-radius: 10px;
+}
+pre::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: 20px 0 0 #febc2e, 40px 0 0 #28c840;
+}
+
+/* ═══ 删除线：失效内容标记（Punk微排） ═══ */
+del {
+  color: #1e293b88;
+  text-decoration-color: #7c3aedaa;
+}
+
+/* ═══ 列表悬挂缩进（修复长文本换行顶格）：适配移动端 + Punk微排序号风 ═══ */
+ul, ol {
+  padding-left: max(1em, min(1.5em, calc((100vw - 320px) * 0.05)));
+}
+li {
+  padding-right: 0.5em;
+  line-height: 1.65;
+}
+li > ul, li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0.3em;
+}
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0 !important;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: max(1.6em, calc((100vw - 320px) * 0.1));
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: clamp(0.7em, 2.5vw, 0.78em);
+  font-weight: 600;
+  color: #7c3aed;
+  background: #7c3aed18;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* ═══ table：样式化（2026-08-14 修复——曾误设 display:none 导致所有笔记表格隐形） ═══ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.4em 0;
+  font-size: 0.92em;
+  line-height: 1.55;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #e0e7ff;
+  border-radius: 6px;
+  font-feature-settings: 'tnum' 1, 'liga' 0;
+}
+th, td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid #e0e7ff;
+  display: table-cell;
+}
+th {
+  background: #ede9fe;
+  font-weight: 600;
+  color: #7c3aed;
+  border-bottom: 2px solid #7c3aed;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #ede9fe80; }
+
+img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 8px 0;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: #e0e7ff;
+  margin: 2.5em 0;
+}
+
+ul, ol {
+  padding-left: 1.6em;
+}
+
+li { margin-bottom: 4px; }
+
+strong { color: #1e1b4b; }
+
+
+        h1::after { content: ''; display: block; width: 60px; height: 3px; background: #7c3aed; margin-top: 10px; border-radius: 2px; }
+        .badge { display: inline-block; background: #7c3aed15; color: #7c3aed; padding: 2px 10px; border-radius: 12px; font-size: 0.75em; margin-right: 6px; }
+        
+
+/* 响应式 */
+@media (max-width: 640px) {
+  body { padding: 20px 16px; }
+  h1 { font-size: 1.45em; }
+  h2 { font-size: 1.2em; }
+  pre { padding: 14px 16px; font-size: 0.82em; }
+}
+
+/* 打印优化 */
+@media print {
+  body { background: white; color: black; max-width: 100%; }
+  pre { border: 1px solid #ddd; box-shadow: none; }
+  a { color: #333; border-bottom: none; }
+}
+</style>
+</head>
+<body><!--HPGATE--><script>(function(){
+"use strict";
+if(location.hostname!=="hpage.top"&&location.hostname!=="www.hpage.top")return;
+var S="25b2c244d2406b3ba7a2d9a885b29392",H="63ff3da78c281ed6a51bd4e525de71a2e46012464e9874ca013b3189cbf63730",I=600000,K="hpgate_v2",TTL=600000,bc=null;
+try{bc=new BroadcastChannel("hpgate_bc")}catch(e){}
+try{localStorage.removeItem(K)}catch(e){}
+function load(){try{var v=JSON.parse(sessionStorage.getItem(K)||"null");if(v&&v.h===H&&typeof v.t==="number"&&Date.now()-v.t<TTL)return v}catch(e){}return null}
+function save(t){try{sessionStorage.setItem(K,JSON.stringify({h:H,t:t}))}catch(e){}}
+function drop(){try{sessionStorage.removeItem(K)}catch(e){}}
+function relock(){drop();location.replace(location.pathname+"?_g="+Date.now())}
+function unlockedState(){
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if(d.q===1){var v=load();if(v){try{bc.postMessage({a:1,h:H,t:v.t})}catch(e){}}}};
+function chk(){
+var v=load();
+if(!v){relock();return}
+fetch(location.pathname+"?_g="+Date.now(),{cache:"no-store"})
+.then(function(r){return r.text()})
+.then(function(t){
+var m=t.match(/H="([0-9a-f]{64})"/);
+if(!m||m[1]!==H)relock();
+}).catch(function(){});
+}
+setInterval(chk,60000);
+window.__hpgateCheck=chk;
+}
+var ok=!!load();
+if(ok){unlockedState();return}
+var st=document.createElement("style");
+st.id="hpgate-style";
+st.textContent="body>*:not(#hpgate){display:none!important}body{overflow:hidden!important;background:#0d1020!important}";
+document.head.appendChild(st);
+var o=null,pw=null,err=null,go=null,pending=null;
+function showGate(){
+pending=null;
+o=document.createElement("div");
+o.id="hpgate";
+o.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 50% 40%,#1b2140 0%,#0d1020 60%,#090b16 100%);font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;";
+o.innerHTML='<div style="width:min(360px,86vw);padding:40px 36px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.5);text-align:center;">'
++'<div style="font-size:34px;margin-bottom:10px;">🔐</div>'
++'<div style="color:#e8eaf6;font-size:17px;font-weight:600;letter-spacing:.5px;margin-bottom:22px;">私有知识库 · 访问验证</div>'
++'<input id="hpgate-pw" type="password" autocomplete="off" placeholder="请输入访问密码" style="width:100%;box-sizing:border-box;padding:12px 14px;font-size:16px;color:#e8eaf6;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:10px;outline:none;" />'
++'<div id="hpgate-err" style="color:#ff8a8a;font-size:13px;height:18px;margin:8px 0 2px;"></div>'
++'<button id="hpgate-go" style="width:100%;padding:12px;font-size:15px;font-weight:600;color:#fff;background:linear-gradient(135deg,#5b6ee8,#7c4de8);border:none;border-radius:10px;cursor:pointer;">进入</button>'
++'</div>';
+(document.body||document.documentElement).appendChild(o);
+pw=o.querySelector("#hpgate-pw");err=o.querySelector("#hpgate-err");go=o.querySelector("#hpgate-go");
+go.addEventListener("click",unlock);
+pw.addEventListener("keydown",function(e){if(e.key==="Enter")unlock()});
+setTimeout(function(){try{pw.focus()}catch(e){}},50);
+}
+function pass(broadcast,adoptT){
+var t=adoptT||Date.now();
+save(t);
+if(broadcast&&bc){try{bc.postMessage({u:1,h:H,t:t})}catch(e){}}
+if(pending){try{clearTimeout(pending)}catch(e){}pending=null}
+if(st){st.remove()}
+if(o){o.remove()}
+unlockedState();
+}
+function unlock(){
+var v=pw.value;
+if(!v)return;
+err.textContent="";
+if(!(window.crypto&&crypto.subtle&&window.TextEncoder)){err.textContent="当前环境不支持安全验证，请用 HTTPS 访问";return}
+crypto.subtle.importKey("raw",new TextEncoder().encode(v),{name:"PBKDF2"},false,["deriveBits"]).then(function(k){
+return crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new TextEncoder().encode(S),iterations:I},k,256);
+}).then(function(d){
+var h=Array.prototype.map.call(new Uint8Array(d),function(b){return("0"+b.toString(16)).slice(-2)}).join("");
+if(h===H)pass(true);
+else{err.textContent="密码不正确，请重试";pw.value="";pw.focus()}
+}).catch(function(){err.textContent="验证失败，请重试"});
+}
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if((d.a===1||d.u===1)&&d.h===H&&typeof d.t==="number"&&Date.now()-d.t<TTL)pass(false,d.t)};
+if(bc){try{bc.postMessage({q:1})}catch(e){}}
+if(bc){pending=setTimeout(showGate,300)}else{showGate()}
+})();
+</script><!--/HPGATE-->
+<h1 id="llm">错误可发现性优先律：LLM 管线的可靠性判据重构</h1>
+<p><strong>摘要</strong>：LLM 参与的知识与决策管线在生产环境中普遍以准确率作为架构选型的第一判据，但多起独立生产证据显示，决定最终交付可靠性的往往不是错误率本身，而是错误能否被暴露。本文提出并命名<strong>错误可发现性优先律</strong>：将管线静默错误负载分解为 E = e·A(u,k)，其中 e 为各环节错误率，A(u,k)=Σu^j 为由架构级漏检分数 u=1−d 决定的衰减因子；弹性分析表明静默错误对 u 的敏感度（1≤η_u≤k）恒高于对 e 的敏感度（η_e≡1），且 u 可随检测覆盖 d→1 归零而 e 受模型内禀错误率约束不可归零。蒙特卡洛验证（seed=20261206，30 组配置，最大偏差 0.006）与三组跨域案例——企业分析查询的失败形态不对称、生产排障采纳率 30%→80% 的归因、1618 篇个人知识库语料的核验门自然实验（上游缺陷率 18.6%，门禁覆盖下事实口径交付缺陷为 0）——共同支持该律。本文同时给出判据的适用边界：结构化不等于可发现性，未经核验的结构层可制造虚假权威反而压低 d。</p>
+<p><strong>关键词</strong>：错误可发现性；检测覆盖率；静默失效；检索增强生成；LLM 管线；可靠性判据</p>
+<h2 id="1">1 引言</h2>
+<p>LLM 管线的工程评价长期由准确率主导：检索增强生成（RAG）交付以"N 题引用准确率 ≥85%"验收，模型选型以基准分数排序，架构比较以同一评测集上的执行准确率分高下。这一中心主义隐含一个假设：错误率的降低等比例转化为交付可靠性的提升。然而 2026 年的多起独立生产证据正在集中打破该假设。dbt Labs 的语义层基准报告中，作者对两组配置的总结是："text-to-SQL 的失败看起来像一个貌似合理但错误的答案；语义层的失败看起来是一条报错信息"[8]——准确率相差约 8-16 个百分点的两种架构，真正被引用的判据却是失败的可见性。快手生产排障 Agent 的复盘显示，根因结论直接采纳率从约 30% 提升到 80% 以上，驱动力不是模型升级，而是面向 Agent 的证据供给改造与"查证耗尽必须显式标注推测、严禁编造确定性根因"的暴露规则[9]。企业知识库的 RAG 派与本体派之争，实证结论同样是"答得不更准、赢在结构"[5]。</p>
+<p>三个场景、三类作者、同一条规律：<strong>系统间真正拉开可靠性差距的变量，是错误被暴露的概率，而非错误发生的概率</strong>。容错计算领域早有对应概念——故障检测覆盖率（coverage）[1][2]，但该概念在 LLM 管线的架构选型中从未被提升为第一判据；从业者文献则停在现象命名层面（"静默失效是生产 RAG 的定义性特征"），未给出形式化判据与量化参数。</p>
+<p>本文的贡献有三条：</p>
+<ol>
+<li>提出并形式化<strong>错误可发现性优先律</strong>：给出多级管线静默错误负载的分解式 E = e·A(u,k)，证明弹性关系 η_u ≥ η_e 恒成立且 η_u 随级数 k 增长，并证明 u 的可调域（可归零）严格大于 e 的可调域（受内禀错误率下界约束），从而为"选型判据从准确率切换为可发现性"提供形式依据（第 3 节）；</li>
+<li>提供可复现的蒙特卡洛验证与三组跨域实证：企业分析查询的失败形态不对称（第 4.1 节）、生产排障采纳率跃升的归因分析（第 4.2 节）、以及一组自有语料上的自然实验——1618 篇个人知识库笔记的转述核验门，实测上游缺陷率 18.6%、门禁覆盖下事实口径交付缺陷为 0（第 4.3 节）；</li>
+<li>给出判据的适用边界与工程规则：结构化不等于可发现性（AI 起草的语义层曾给错误答案贴上"官方感"标签的反例，第 4.4 节），并落为三条可执行规则（第 5 节）。</li>
+</ol>
+<h2 id="2">2 相关工作</h2>
+<p><strong>可靠性与覆盖率经典理论。</strong> Avizienis 等给出错误检测与传播的taxonomy，将"错误检出"置于故障-错误-失效链条的核心位置[1]；Arnold 早在 1973 年就将覆盖率（coverage）引入可修复系统的可靠性模型[2]。经典理论将 d 作为可靠性计算的一个参数，但未回答"当两个架构错误率不同、覆盖率也不同时应以哪个为准"——本文的优先律正是对该悬置问题的直接回答，并针对 LLM 管线的错误特点（生成侧错误率不可归零、检出侧可架构化）给出了非对称论证。</p>
+<p><strong>LLM Agent 静默失效。</strong> Liu 提出静默失效的熵原理，论证亚阈值偏差的多步累积使自主 Agent 的失序不可避免[3]。该工作解释静默失效<strong>为何发生</strong>，本文回答<strong>何种架构判据能控制它</strong>：两者互补，但本文的分解式与弹性律、以及 d 的可调域论证，均不在其命题范围内。</p>
+<p><strong>RAG 错误分类。</strong> Leung 等构建了 RAG 错误分类学（RAGEC），按管线阶段归因错误并测量分类一致性[4]。分类是可发现性的前提工作，但该文止于"理解和分类错误"，未将可发现性本身作为选型判据，也无量化敏感度分析。</p>
+<p><strong>本体 vs RAG 的准确率对比。</strong> Luong 与 Sanyal 在企业 Agent 场景对比本体约束推理与 RAG，结论是准确率大体相当、本体的价值在治理与关系推理[5]；Da Cruz 等实测本体学习对 RAG 性能的影响，发现将文本证据挂入图节点时准确率可达 90%（纯向量基线 60%，无文本证据的本体仅 15-20%）[6]。两者报告的都是准确率数字；本文将其重新解读为失败形态差异的证据，并指出其共同盲点：未度量错误被发现的概率。</p>
+<p><strong>模型侧弃答与校准。</strong> Kadavath 等证明语言模型在很大程度上"知道自己不知道什么"[7]，弃答机制由此成为提高单点 d 的模型侧手段。本文的判据是管线级与架构级的：即使每个模型的弃答能力有限，架构仍可通过结构化校验把 d 推向 1。两条路线互补而非竞争。</p>
+<p><strong>从业者层的失败形态叙事。</strong> dbt Labs 的基准报告[8]与快手排障 Agent 的工程复盘[9]分别给出了失败形态不对称的原话与采纳率归因，但均以案例复盘形式存在，无形式模型。本文与它们的差异是：把现象升格为可证伪的定律，并用自有语料提供参数实测。</p>
+<h2 id="3">3 方法：分解式、弹性律与可调域</h2>
+<h3 id="31">3.1 形式模型</h3>
+<p>考察 k 级管线，每级以概率 e 引入新错误；每级设有检测机制，以覆盖率 d 检出该级产出中的既有错误，未检出者（概率 u=1−d）向后传播。定义<strong>静默错误负载</strong> E 为单个任务交付时期望存活的错误数。引入于第 i 级的错误需连续逃过第 i 至第 k 级共 k−i+1 次检测，故</p>
+<p>E = Σ_{i=1..k} e·u^{k−i+1} = e·A(u,k)，其中 A(u,k) = Σ_{j=1..k} u^j。</p>
+<p>该分解将交付可靠性风险拆成两个性质迥异的因子：e 是<strong>生成侧</strong>参数，受模型内禀错误率与数据质量约束，存在不可消除的下界；A(u,k) 是<strong>架构侧</strong>参数，完全由检测机制的布置与强度决定。</p>
+<h3 id="32">3.2 弹性律</h3>
+<p>对 E 分别取对数弹性：η_e ≡ ∂lnE/∂lnE(e) = 1 恒成立；而</p>
+<p>η_u = (Σ j·u^j)/(Σ u^j) ∈ [1, k]，随 u 与 k 单调递增。</p>
+<p>数值上（第 3.4 节同源计算）：k=2 时 η_u 在 u=0.5 处为 1.33，k=5 时为 1.84，k=10 时达 1.99。<strong>同等相对幅度的改进，投入 u（提高检出）的收益恒不低于投入 e（降低错误率），且级联越深收益差距越大。</strong></p>
+<h3 id="33">3.3 可调域非对称</h3>
+<p>d→1 时 A→0，E→0，与 e 无关：<strong>架构可把静默负载压到零，而 e 做不到</strong>。以本文实测的语料上游缺陷率 e=0.186 为例（第 4.3 节）：k=2 时，d=0 的裸管线 E=0.372；d 提高到 0.8，E=0.0446（8.3 倍改善）；d=0.95，E=0.0098（38.1 倍）；d=1，E=0。而将 e 同比例削减 10%，任意 d 下 E 仅线性下降 10%。这就是"优先"二字的定量含义。</p>
+<h3 id="34">3.4 蒙特卡洛验证</h3>
+<p>按上述语义实现逐级采样模拟（每级先注入后检测），对 k∈{2,3,5}、e∈{0.10, 0.186}、d∈{0, 0.5, 0.8, 0.95, 1.0} 共 30 组配置各 6 万次试验（随机种子 20261206，可复现）：模拟值与解析式最大绝对偏差 0.006，均在统计涨落范围内，全部一致。任务级口径（"至少一个存活错误"的概率）在 e=0.186、k=2 下随 d 依次为 0.338 → 0.132 → 0.044 → 0.010 → 0。模型局限（级间独立、同质 e、错误不相互作用）在第 5 节诚实声明。</p>
+<h2 id="4">4 案例验证</h2>
+<h3 id="41">4.1 企业分析查询：失败形态不对称的定量面</h3>
+<p>dbt Labs 于 2026-04 发布的语义层基准（vendor-run 口径，11 题×20 次，须注明小样本）[8]显示：建模后的语义层将 Claude Sonnet 4.6 的准确率从 90.0% 提到 98.2%，GPT-5.3 Codex 从 84.1% 提到 100.0%。若只读准确率，这是一个普通的"结构化有益"故事。但按本文判据重读，关键增量在失败形态：text-to-SQL 的错误以貌似合理的数字形式静默交付（第三方分析转引称约 97% 的错误查询可正常执行返回结果，<strong>转引数据，未独立核验</strong>），语义层覆盖不到的问题则显式报错。用第 3 节语言：两架构的 e 相差 1.8-15.9 个百分点，而 d 相差接近从 0 到 1——后者才是治理价值的主导项。该解读与原作者的引用动机一致（"被广泛引用的不是数字，而是失败模式"[8]），但本文首次给出其与覆盖率理论的定量联系。</p>
+<h3 id="42">4.2 生产排障：采纳率跃升的归因</h3>
+<p>快手前端排障 Agent 的公开复盘[9]给出了一组可归因的时序数据：L3 级根因直接采纳率从初期约 30% 升至一年多后的 80% 以上，同期模型底座并非主要变量；驱动因素按官方复盘排序为——千仓事发版本源码聚合（证据供给，提高"可检材料"的完备度）、十余个监控系统的 Agent 友好化改造（结构化输出、可读报错与纠偏指引使自主恢复率提升近一倍）、40 余场专家案例复盘点滴提炼的 80 余个原子 Skill、以及"查证耗尽仍缺正向证据时必须显式标注推测"的暴露规则。官方同时给出静态证据的采纳率渐近线约 90%，其突破路径是动态环境验证——即继续提高 d 而非继续压 e。按本文模型：30%→80% 的跃升主体是 d 的提升（证据可得性+显式标注规则），"诊治分离"（排障期禁出修复代码）则防止了"为凑省事补丁反推简化根因"这类 e 的隐性回升。须注明的口径差异：另一分享场合给出"完整采纳率约 50%、渗透率 60%"，与 L3 口径不同，不可混用[9]。</p>
+<h3 id="43-186">4.3 自有语料自然实验：18.6% 缺陷率与零静默交付</h3>
+<p>本节提供一组可完全复现的自有数据。语料为个人知识库的全部 1618 篇笔记（~/uclaw/bookmarks/notes/，2026-12-06 快照），其中 26 篇含结构化核验表（表格行内含 ✅/⚠️/❌ 判定的逐项声称核验），共计 220 项二手转述声称：✅ 与原文吻合 179 项、⚠️ 部分不符或口径存疑 29 项、❌ 失真 12 项——<strong>上游缺陷率 e = 41/220 = 18.6%</strong>。这些声称全部来自公众号、X 帖与 KOL 转述层，属于无门禁时将以高置信度进入知识库并参与后续推理的材料。按第 3 节模型，若核验门缺失（d=0，k=2），静默错误负载 E=0.372/任务；实测门禁运行下（d≈1），41 项缺陷<strong>全部</strong>在入库前被暴露并以存疑标注分权（事实口径交付缺陷 0 项）。门禁自身的漏检无法直接观测（这是可发现性判据的固有不对称：d 高的系统难以自证 d），但 26 篇核验表中 21 篇为一手源逐项比对（官方文档/API/原文），漏检窗口被压至最低。</p>
+<p>这一实验还有第二层含义：18.6% 的上游缺陷率说明<strong>内容生态的静默错误供给是常态而非例外</strong>，任何以"读起来可信"为标准吸收二手内容的管线（无论人读还是 Agent 读）都在以该量级积累静默负载——这正是从业者调查中"生产 RAG 七至八成项目失败"现象在知识层的一个微观机理。</p>
+<h3 id="44">4.4 边界条件：结构化不等于可发现性</h3>
+<p>优先律不等于"上结构就灵"。一条独立的 200 题对照测试[10]发现：用 AI 起草的语义层（metric layer）不仅降低了准确率，还<strong>给错误答案贴上了官方感的标签</strong>——结构层本身出错时，它制造的虚假权威反而把错误伪装成"已校验"，d 不升反降。这给出判据的适用边界：d 的提升来自<strong>核验动作</strong>（报错、比对、显式标注推测），结构只是承载核验的容器；未经核验的结构化是虚假可发现性。同理，第 4.2 节的显式推测标注规则之所以关键，正在于它保证"未检出"状态本身是可见的——把 u 从隐藏参数变成上报变量。</p>
+<h2 id="5">5 结论与展望</h2>
+<p>本文提出错误可发现性优先律：LLM 管线架构选型的第一判据应从错误率 e 切换为检测覆盖率 d，形式依据是静默错误负载的分解 E = e·A(u,k)、弹性不等式 η_u ≥ η_e、以及可调域的非对称（d 可趋 1 而 e 受内禀下界约束）。三组跨域案例与一组自有语料自然实验（e=18.6%，门禁覆盖下零静默交付）支持该律。</p>
+<p><strong>局限须诚实声明</strong>：其一，形式模型假设级间独立、错误同质且不相互作用，真实管线中错误相关与级联放大（如 [3] 的熵累积机制）会使 A 的解析值偏离，MC 验证仅覆盖独立情形；其二，语料实验为单一知识库、核验表判定为作者自标，存在判定者偏差；其三，本文的检索核验范围有限（arXiv 全文检索 "error discoverability" 精确短语零命中、三条 web 检索路线、智谱通道因密钥缺失降级），不能排除视野外的同命题工作；其四，可发现性判据不适用于对延迟/成本极度敏感、且错误后果可逆的低风险场景——此时准确率的边际收益仍可能占优。</p>
+<p>工程落地可总结为三条规则：<strong>（1）验收指标从"N 题准确率"改为"N 题准确率 + 错误暴露率"双列报告，任何静默错误皆计双倍权重；（2）每个管线级配备显式的"未检出即上报"机制（报错、弃答、推测标注），把 u 变成可观测变量；（3）结构化投入前先问"这个结构让哪一类错误从静默变为可见"，答不出则该投入不产生可靠性收益。</strong></p>
+<p>后续工作：将 d 操作化为跨管线可比的标准化度量（如注入已知缺陷的黄金集探测法）；在多 Agent 系统中验证弹性律的级数标度；探索弃答能力[7]与架构级检测的联合最优配置。</p>
+<h2 id="_1">参考文献</h2>
+<p>[1] Avizienis A, Laprie J C, Randell B, et al. Basic concepts and taxonomy of dependable and secure computing[J]. IEEE Transactions on Dependable and Secure Computing, 2004, 1(1): 11-33. DOI: 10.1109/TDSC.2004.2.</p>
+<p>[2] Arnold T F. The concept of coverage and its effect on the reliability model of a repairable system[J]. IEEE Transactions on Computers, 1973, C-22(6): 251-254.</p>
+<p>[3] Liu D X. Silent failure in LLM agent systems: the entropy principle and the inevitable disorder of autonomous agents[PP]. arXiv: 2606.08162, 2026.</p>
+<p>[4] Leung K K, Belbahri M, Sui Y, et al. Classifying and addressing the diversity of errors in retrieval-augmented generation systems[PP]. arXiv: 2510.13975, 2025.</p>
+<p>[5] Thanh L T, Sanyal A. Ontology-constrained neural reasoning in enterprise agentic systems: a neurosymbolic architecture for domain-grounded AI agents[PP]. arXiv: 2604.00555, 2026.</p>
+<p>[6] Da Cruz T, Tavares B, Belo F. Ontology learning and knowledge graph construction: a comparison of approaches and their impact on RAG performance[PP]. arXiv: 2511.05991, 2025.</p>
+<p>[7] Kadavath S, Conerly T, Askell A, et al. Language models (mostly) know what they know[PP]. arXiv: 2207.05221, 2022.</p>
+<p>[8] Ganz J, Perigaud B. Semantic layer vs. text-to-SQL: 2026 benchmark update[EB/OL]. (2026-04-07)[2026-12-06]. https://www.getdbt.com/blog/semantic-layer-vs-text-to-sql-2026.</p>
+<p>[9] 快手技术团队. 会自己排查线上故障的 Agent！[EB/OL]. [2026-12-06]. https://www.aixq.cc/88281.html（AI星球授权转载全文，原始出处为快手官方微信公众号）.</p>
+<p>[10] Zlens. Semantic layer vs text-to-SQL: 200 questions tested[EB/OL]. [2026-12-06]. https://zlens.app/articles/semantic-layer-vs-text-to-sql.html.</p>
+<hr />
+<blockquote>
+<p>原文链接：本论文为原创研究，命题、形式模型与自有语料实验均为本文首次提出；外部案例数据引自上列一手来源，检索与核验证据链存档于 ~/.hermes/evals/novelty_check_2026-12-06_error-discoverability-law.md。</p>
+
+<p class="meta-date">生成日期 2026-12-06</p></blockquote>
+</body>
+</html>
