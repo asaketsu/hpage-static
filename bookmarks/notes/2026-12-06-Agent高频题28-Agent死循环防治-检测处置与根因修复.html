@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agent高频题28-Agent死循环防治-检测处置与根因修复</title>
+
+<meta property="og:title" content="Agent高频题28-Agent死循环防治-检测处置与根因修复" />
+<meta property="og:type" content="article" />
+<meta property="og:description" content="笔记 | engineering" />
+<meta property="og:image" content="https://hpage.top/covers/engineering.png" />
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+SC:wght@400..700&family=Noto+Serif+SC:wght@400..700&family=Space+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=DM+Sans:wght@400..700&family=Outfit:wght@400..700&family=Nunito:wght@400..700&family=Merriweather:wght@400..700&family=Playfair+Display:wght@400..700&family=Source+Sans+3:wght@400..700&family=Source+Serif+4:ital,wght@0,400..700;1,400..700&family=Fira+Code:wght@400..600&display=swap');
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'IBM Plex Sans', 'Noto Sans SC', system-ui, sans-serif;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  line-height: 1.85;
+  font-weight: 450;
+  color: #1c2d3f;
+  background: #f2f6fa;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-family: 'IBM Plex Sans', 'Noto Sans SC', sans-serif;
+  font-size: 1.75em;
+  font-weight: 700;
+  color: #0c4a6e;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0.6em;
+}
+
+/* ═══ 标题正式化（2026-08-19）：衬线字体+紧凑字距+适度收紧行高 ═══ */
+h1 {
+  font-family: 'Noto Serif SC', 'Source Serif 4', Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  font-size: 1.6em;
+}
+
+/* ═══ tag 行（2026-08-19）：原首行 #tag 被误解析为 h1，现降级为小号 chips ═══ */
+.tag-line {
+  font-size: 0.78em;
+  line-height: 2.1;
+  margin: 0 0 0.8em 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 10px;
+  background: #f0f5fa;
+  color: #0369a1;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  font-size: 0.92em;
+  line-height: 1.7;
+  border: 1px solid #0369a130;
+}
+
+/* ═══ 生成日期徽标（2026-08-19）：tag 行下方 ═══ */
+.note-date {
+  font-size: 0.75em;
+  color: #1c2d3f88;
+  margin: -0.4em 0 1.2em 0;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.02em;
+}
+
+h2 {
+  font-family: 'IBM Plex Sans', 'Noto Sans SC', sans-serif;
+  font-size: 1.35em;
+  font-weight: 600;
+  color: #0c4a6e;
+  margin-top: 1.8em;
+  margin-bottom: 0.5em;
+  border-bottom: 1px solid #d4e4f4;
+  padding-bottom: 6px;
+}
+
+h3 {
+  font-family: 'IBM Plex Sans', 'Noto Sans SC', sans-serif;
+  font-size: 1.12em;
+  font-weight: 600;
+  color: #0c4a6ecc;
+  margin-top: 1.4em;
+}
+
+h4 {
+  font-size: 1em;
+  font-weight: 600;
+  color: #0c4a6eaa;
+}
+
+a {
+  color: #0369a1;
+  text-decoration: none;
+  border-bottom: 1px solid #0369a130;
+  transition: border-color 0.2s;
+}
+
+a:hover {
+  border-bottom-color: #0369a1;
+}
+
+code {
+  background: #f0f5fa;
+  color: #0369a1;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+}
+
+pre {
+  background: #0c2340;
+  color: #bae6fd;
+  border: none;
+  padding: 20px 24px;
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.6;
+  font-size: 0.88em;
+  margin: 1.2em 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+blockquote {
+  border-left: 4px solid #0369a1;
+  margin: 1.2em 0;
+  padding: 12px 20px;
+  color: #1c2d3fcc;
+  background: #e8f4fd;
+  border-radius: 0 6px 6px 0;
+}
+
+/* ═══ 首块引用=元信息块：字号0.75em对齐日期徽标，日期并入末行（2026-08-20）═══ */
+body > blockquote:first-of-type {
+  font-size: 0.75em;
+  font-style: normal;
+  line-height: 1.7;
+  padding: 8px 16px;
+  margin: 0.6em 0 1.2em 0;
+  opacity: 0.92;
+}
+body > blockquote:first-of-type p { margin: 0.15em 0; }
+body > blockquote:first-of-type .meta-date {
+  font-size: 1em;
+  color: #1c2d3f88;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  letter-spacing: 0.02em;
+  margin: 0.5em 0 0 0;
+}
+
+/* ═══ 有序列表：点缀色序号（Punk微排风）— 数字徽章替代默认数字 ═══ */
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: 2em;
+  margin-bottom: 0.4em;
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #0369a1;
+  background: #0369a118;
+  border-radius: 999px;
+}
+
+/* ═══ checkbox 任务清单：方框可视化（配合 md2html_batch 的 [ ]→checkbox 转换） ═══ */
+input[type="checkbox"] {
+  accent-color: #0369a1;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.45em;
+  flex-shrink: 0;
+}
+li:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  padding-left: 0;
+  margin-left: 0;
+}
+li:has(> input[type="checkbox"]) input {
+  margin-top: 0.42em;
+}
+
+/* ═══ 图片叙事：图片属于文章叙事的一部分，配呼吸空间 ═══ */
+img {
+  display: block;
+  margin: 1.5em auto;
+  max-width: 100%;
+  border-radius: 8px;
+}
+figure {
+  margin: 1.6em 0;
+}
+
+/* ═══ 代码块 macOS 窗口（Punk微排风）：主题色底 + 红黄绿三点 ═══ */
+pre {
+  position: relative;
+  padding-top: 30px;
+  border-radius: 10px;
+}
+pre::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: 20px 0 0 #febc2e, 40px 0 0 #28c840;
+}
+
+/* ═══ 删除线：失效内容标记（Punk微排） ═══ */
+del {
+  color: #1c2d3f88;
+  text-decoration-color: #0369a1aa;
+}
+
+/* ═══ 列表悬挂缩进（修复长文本换行顶格）：适配移动端 + Punk微排序号风 ═══ */
+ul, ol {
+  padding-left: max(1em, min(1.5em, calc((100vw - 320px) * 0.05)));
+}
+li {
+  padding-right: 0.5em;
+  line-height: 1.65;
+}
+li > ul, li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0.3em;
+}
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0 !important;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: max(1.6em, calc((100vw - 320px) * 0.1));
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: clamp(0.7em, 2.5vw, 0.78em);
+  font-weight: 600;
+  color: #0369a1;
+  background: #0369a118;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* ═══ table：样式化（2026-08-14 修复——曾误设 display:none 导致所有笔记表格隐形） ═══ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.4em 0;
+  font-size: 0.92em;
+  line-height: 1.55;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #d4e4f4;
+  border-radius: 6px;
+  font-feature-settings: 'tnum' 1, 'liga' 0;
+}
+th, td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid #d4e4f4;
+  display: table-cell;
+}
+th {
+  background: #e8f4fd;
+  font-weight: 600;
+  color: #0369a1;
+  border-bottom: 2px solid #0369a1;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #e8f4fd80; }
+
+img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 8px 0;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: #d4e4f4;
+  margin: 2.5em 0;
+}
+
+ul, ol {
+  padding-left: 1.6em;
+}
+
+li { margin-bottom: 4px; }
+
+strong { color: #0c4a6e; }
+
+
+        h1::before { content: '⚙ '; opacity: 0.6; }
+        h2 { border-left: 3px solid #0369a1; padding-left: 10px; border-bottom: none; }
+        
+
+/* 响应式 */
+@media (max-width: 640px) {
+  body { padding: 20px 16px; }
+  h1 { font-size: 1.45em; }
+  h2 { font-size: 1.2em; }
+  pre { padding: 14px 16px; font-size: 0.82em; }
+}
+
+/* 打印优化 */
+@media print {
+  body { background: white; color: black; max-width: 100%; }
+  pre { border: 1px solid #ddd; box-shadow: none; }
+  a { color: #333; border-bottom: none; }
+}
+</style>
+</head>
+<body><!--HPGATE--><script>(function(){
+"use strict";
+if(location.hostname!=="hpage.top"&&location.hostname!=="www.hpage.top")return;
+var S="25b2c244d2406b3ba7a2d9a885b29392",H="63ff3da78c281ed6a51bd4e525de71a2e46012464e9874ca013b3189cbf63730",I=600000,K="hpgate_v2",TTL=600000,bc=null;
+try{bc=new BroadcastChannel("hpgate_bc")}catch(e){}
+try{localStorage.removeItem(K)}catch(e){}
+function load(){try{var v=JSON.parse(sessionStorage.getItem(K)||"null");if(v&&v.h===H&&typeof v.t==="number"&&Date.now()-v.t<TTL)return v}catch(e){}return null}
+function save(t){try{sessionStorage.setItem(K,JSON.stringify({h:H,t:t}))}catch(e){}}
+function drop(){try{sessionStorage.removeItem(K)}catch(e){}}
+function relock(){drop();location.replace(location.pathname+"?_g="+Date.now())}
+function unlockedState(){
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if(d.q===1){var v=load();if(v){try{bc.postMessage({a:1,h:H,t:v.t})}catch(e){}}}};
+function chk(){
+var v=load();
+if(!v){relock();return}
+fetch(location.pathname+"?_g="+Date.now(),{cache:"no-store"})
+.then(function(r){return r.text()})
+.then(function(t){
+var m=t.match(/H="([0-9a-f]{64})"/);
+if(!m||m[1]!==H)relock();
+}).catch(function(){});
+}
+setInterval(chk,60000);
+window.__hpgateCheck=chk;
+}
+var ok=!!load();
+if(ok){unlockedState();return}
+var st=document.createElement("style");
+st.id="hpgate-style";
+st.textContent="body>*:not(#hpgate){display:none!important}body{overflow:hidden!important;background:#0d1020!important}";
+document.head.appendChild(st);
+var o=null,pw=null,err=null,go=null,pending=null;
+function showGate(){
+pending=null;
+o=document.createElement("div");
+o.id="hpgate";
+o.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 50% 40%,#1b2140 0%,#0d1020 60%,#090b16 100%);font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;";
+o.innerHTML='<div style="width:min(360px,86vw);padding:40px 36px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.5);text-align:center;">'
++'<div style="font-size:34px;margin-bottom:10px;">🔐</div>'
++'<div style="color:#e8eaf6;font-size:17px;font-weight:600;letter-spacing:.5px;margin-bottom:22px;">私有知识库 · 访问验证</div>'
++'<input id="hpgate-pw" type="password" autocomplete="off" placeholder="请输入访问密码" style="width:100%;box-sizing:border-box;padding:12px 14px;font-size:16px;color:#e8eaf6;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:10px;outline:none;" />'
++'<div id="hpgate-err" style="color:#ff8a8a;font-size:13px;height:18px;margin:8px 0 2px;"></div>'
++'<button id="hpgate-go" style="width:100%;padding:12px;font-size:15px;font-weight:600;color:#fff;background:linear-gradient(135deg,#5b6ee8,#7c4de8);border:none;border-radius:10px;cursor:pointer;">进入</button>'
++'</div>';
+(document.body||document.documentElement).appendChild(o);
+pw=o.querySelector("#hpgate-pw");err=o.querySelector("#hpgate-err");go=o.querySelector("#hpgate-go");
+go.addEventListener("click",unlock);
+pw.addEventListener("keydown",function(e){if(e.key==="Enter")unlock()});
+setTimeout(function(){try{pw.focus()}catch(e){}},50);
+}
+function pass(broadcast,adoptT){
+var t=adoptT||Date.now();
+save(t);
+if(broadcast&&bc){try{bc.postMessage({u:1,h:H,t:t})}catch(e){}}
+if(pending){try{clearTimeout(pending)}catch(e){}pending=null}
+if(st){st.remove()}
+if(o){o.remove()}
+unlockedState();
+}
+function unlock(){
+var v=pw.value;
+if(!v)return;
+err.textContent="";
+if(!(window.crypto&&crypto.subtle&&window.TextEncoder)){err.textContent="当前环境不支持安全验证，请用 HTTPS 访问";return}
+crypto.subtle.importKey("raw",new TextEncoder().encode(v),{name:"PBKDF2"},false,["deriveBits"]).then(function(k){
+return crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new TextEncoder().encode(S),iterations:I},k,256);
+}).then(function(d){
+var h=Array.prototype.map.call(new Uint8Array(d),function(b){return("0"+b.toString(16)).slice(-2)}).join("");
+if(h===H)pass(true);
+else{err.textContent="密码不正确，请重试";pw.value="";pw.focus()}
+}).catch(function(){err.textContent="验证失败，请重试"});
+}
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if((d.a===1||d.u===1)&&d.h===H&&typeof d.t==="number"&&Date.now()-d.t<TTL)pass(false,d.t)};
+if(bc){try{bc.postMessage({q:1})}catch(e){}}
+if(bc){pending=setTimeout(showGate,300)}else{showGate()}
+})();
+</script><!--/HPGATE-->
+<h1 id="agent-28agent">Agent 高频题 28：Agent 死循环防治——检测、分级处置与根因修复</h1>
+<blockquote>
+<p>来源：<a href="https://x.com/cxjwin/status/2122935605479063873">X Article 码良 @cxjwin</a>（2026-11-18，3.0K 浏览 / 26 赞 / 17 收藏）·「Agent 高频题」系列第 28 题<br />
+信源类型：X 推文（个人汇编，二手信源）——正文引用 Gemini CLI 源码、LangGraph/OpenAI/Claude 官方文档与 23 位作者 28 场面经（附牛客原帖链接），证据密度高。关键可验证数字已核验：Gemini CLI loopDetectionService.ts 全部检测常量与 OpenAI Agents SDK DEFAULT_MAX_TURNS=10 实拉源码核对，全吻合（见核验表）。<br />
+作者收录记录：第 5 次收录 @cxjwin（08-20 唐杰万亿 → 10-23 面试题全景第3题 → 10-24 六问详解 → 10-25 评测全链第4题 → 本篇第28题）<br />
+延伸阅读：[[2026-10-23-多Agent面试题全景-要不要拆怎么拆怎么通信谁汇总.md]]（同系列第 3 题，多 Agent 拆分决策）· [[2026-10-24-多Agent架构六问详解-拆分通信汇总与工程管束.md]]（同系列第 3 题详解）· [[2026-10-25-Agent效果评测全链-评测集判分器指标证明与线上验证.md]]（同系列第 4 题）</p>
+
+<p class="meta-date">生成日期 2026-12-06</p></blockquote>
+<h1 id="agentloop-geminicli-langgraph-agent-harness">AgentLoop #死循环检测 #循环指纹 #GeminiCLI #LangGraph #面试题 #多Agent #预算控制 #Harness</h1>
+<h2 id="_1">定锚</h2>
+<ul>
+<li>领域坐标：Agent 工程实践 / 运行时治理（Harness 层），面试高频题单系列第 28 题。</li>
+<li>收录理由：给出「步数熔断是保险丝不是方案」的完整防线分层——检测（指纹+状态回环）→ 分级处置 → 根因修复 → 多 Agent 预算治理，可直接映射到自有 Agent 长跑任务与子代理编排的防转圈设计。</li>
+<li>场景锚点：长任务 Agent 没到步数上限就原地打转、多 Agent 互相踢皮球、子代理各自不超限但全树预算爆炸。</li>
+</ul>
+<h2 id="agent">内容整理：四层防线 + 多 Agent 治理</h2>
+<h3 id="0">0. 问题原点：步数上限只是保险丝</h3>
+<p>修一条失败测试的例子：上限 50 步，第 3 步改 refund.py 第 42 行 → 第 4 步测试失败 → 第 7 步换改法 → 第 8 步又失败 → 第 11 步改回原样 → 第 12 步报错与前两次一字不差。离上限还有 38 步，等保险丝烧断，钱已经花光。核心命题：<strong>要在第 12 步就看出它在转圈</strong>。</p>
+<h3 id="1">1. 五种转圈样子</h3>
+<table>
+<thead>
+<tr>
+<th>样子</th>
+<th>典型表现</th>
+<th>从哪里看出来</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>原地重复</td>
+<td>同一条命令连跑几遍，什么都没改</td>
+<td>同一个调用连续出现在记录里</td>
+</tr>
+<tr>
+<td>几步一个来回</td>
+<td>改、测、再改、再测，第三次改回原样</td>
+<td>同一段调用序列或同一工作区状态反复出现</td>
+</tr>
+<tr>
+<td>失败后死磕</td>
+<td>参数不合法，报错，模型原样再调</td>
+<td>同一调用配同一报错</td>
+</tr>
+<tr>
+<td>只想不做</td>
+<td>一轮轮分析"可能是精度问题"，不动手</td>
+<td>连续几轮没有工具调用，状态没变</td>
+</tr>
+<tr>
+<td>互相委派（多 Agent）</td>
+<td>修复 Agent 交评审，评审打回，来回不停</td>
+<td>跨 Agent 委派记录</td>
+</tr>
+</tbody>
+</table>
+<p>另有<strong>漂移</strong>：每步不重复但合起来离目标越来越远——代码检测不出，要靠目标和验收管（系列第 14 题范围）。</p>
+<h3 id="2">2. 五类终止条件与框架默认值</h3>
+<ol>
+<li>模型认为做完了（回复不再带工具调用）——"说做完"≠"真做完"</li>
+<li>外部验收通过（测试全过/校验脚本成功）——能用代码验的用代码验</li>
+<li>硬上限：步数、时长、Token/金额、单工具调用次数</li>
+<li>检测到没有进展</li>
+<li>外部中断（用户取消/需人工确认）</li>
+</ol>
+<p>框架默认值（作者 2026-11-11 读文档源码；默认值差 3 个数量级，不能当保护）：</p>
+<table>
+<thead>
+<tr>
+<th>框架</th>
+<th>数什么</th>
+<th>默认值</th>
+<th>到线行为</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>LangGraph</td>
+<td>超步</td>
+<td>1.1.4 起 10,007（旧版 10,000）</td>
+<td>抛 GraphRecursionError</td>
+</tr>
+<tr>
+<td>LangChain ModelCallLimitMiddleware</td>
+<td>模型调用次数</td>
+<td>不限</td>
+<td>平稳结束，可改抛异常</td>
+</tr>
+<tr>
+<td>OpenAI Agents SDK</td>
+<td>轮（模型调用+引出的工具算一轮）</td>
+<td><strong>10</strong>（已核验）</td>
+<td>MaxTurnsExceeded，可注册兜底</td>
+</tr>
+<tr>
+<td>Claude Agent SDK</td>
+<td>轮数/估算花费</td>
+<td>均不限</td>
+<td>error_max_turns / error_max_budget_usd</td>
+</tr>
+<tr>
+<td>Claude API 服务端工具</td>
+<td>服务端循环迭代</td>
+<td>每请求 10 次</td>
+<td>stop_reason=pause_turn，原样发回可续跑</td>
+</tr>
+</tbody>
+</table>
+<p>上限怎么定：统计正常完成任务步数分布，取高分位数留余量（修一条测试正常 8-15 步，上限 50 已很宽）。不必固定总步数：贵的看金额、慢的看时间、某工具被反复调看单工具次数（LangChain 中间件可只限一个工具），固定总步数留作最后防线。</p>
+<h3 id="3">3. 检测：指纹 + 状态回环 + 净进展</h3>
+<p>核心代码模式（作者示意）：<br />
+- 工具调用指纹 = sha256(工具名 | 归一化参数 | 结果摘要)，deque(maxlen=30) 窗口内同一指纹第 3 次报警<br />
+- 写操作后 hash_workspace，回到出现过的状态 → 触发提醒（不算失败：可能是主动回退换路）<br />
+- <strong>指纹放什么决定误伤谁</strong>：只放工具名 → 连读 20 个文件也报警；+参数 → 改完重跑同一条测试也被算；+结果摘要 → "命令相同、结果变了"能放过去（轮询、改完重跑测试属正常）</p>
+<p><strong>Gemini CLI 三层实现</strong>（loopDetectionService.ts，常量已实拉源码核验 ✅）：<br />
+1. 工具层：工具名+参数 SHA-256，留最近 25 个，末尾长度 1-5 的片段连重 5 遍 = 循环<br />
+2. 文本层：流式输出按 50 字符切块哈希，近距出现 10 次 = 循环（代码块跳过）<br />
+3. 模型层：跑满 30 轮后每 5-15 轮（默认 10）把最近 20 轮交给判定模型，置信度 0.9 再换模型复核</p>
+<p><strong>合理循环 vs 死循环的判据 = 有没有净进展</strong>。Gemini CLI 提示词列的不算循环情形：同工具处理不同文件、同文件改不同位置、依次读一批文件、失败后换参数/换办法、改完重跑构建测试。算循环需同时满足：连续 ≥5 个模型动作重复 + 无任何净变化。</p>
+<p>无工具调用的空转（完成检查没过/Critic 打回催着转）：数连续几轮无工具调用且工作区、任务清单不变——Claude Code /goal 即此规则。另有 Claude API 记载的一种来源：模型已判定结束、循环把原回复再发一遍——解法是新用户消息里补一句让它继续。</p>
+<h3 id="4">4. 处置：四级分级，先轻后重</h3>
+<ol>
+<li><strong>先提醒一次</strong>：把检测事实（哪个调用重复几次、结果、试过哪些改法）写成消息回给模型，让它退一步重新想办法（Gemini CLI 首次检测即此）</li>
+<li><strong>再犯收走这条路</strong>：发循环事件结束本轮，或只封那一个工具（LangChain 中间件默认挡回调+回错误消息，其余工具照常）</li>
+<li><strong>换干净上下文</strong>：同一件事纠正两次不对，第三次多半只是往失败堆里加内容——把「试过什么、为什么不行」压成几行带去重开（Claude Code 文档结论：几乎每次都更管用）</li>
+<li><strong>交给人</strong>：停下，把现场交出去</li>
+</ol>
+<p>什么时候喊停：看重复一次的代价 + 剩余预算。只读查询可先提醒；有副作用的操作（发消息/下单/写库）第二次出现就该拦；预算不多跳过提醒直接收尾。</p>
+<p>到硬上限两种收法：<strong>事后收</strong>（GraphRecursionError / MaxTurnsExceeded 抛异常，注意 Claude Agent SDK 提醒给最后纯文字回复留一轮，否则 error_max_turns 无最终回复）；<strong>事前收</strong>（LangGraph 状态里读 RemainingSteps，剩 ≤2 步路由到兜底节点交尽力而为的答案）。交出去的东西要够接手：做到哪、试过什么、各自为什么不行、工作区现状、还差什么——只回"超出步数，未完成"用户只能从头再来。</p>
+<h3 id="5">5. 根因修复：为什么它会转</h3>
+<p>「一直重试 = 拿到的信息不足以让它换一条路」。四处补：</p>
+<ul>
+<li><strong>报错写清楚</strong>：只回"1 failed"模型只能瞎猜——带回期望值/实际值/出错位置；参数校验失败写明哪个字段不合法、合法值是什么；代码层重试耗尽后把"已重试 N 次仍失败"作为结论回给模型并明说别再重试</li>
+<li><strong>空结果带说明</strong>：搜了什么范围、哪个条件可放宽、确实没有时该怎么答</li>
+<li><strong>留出口</strong>：指令只写"修到测试通过"它就没别的选择——写明"几种办法仍不行就停下说明原因"，或给 report_blocked 类工具让"做不到"成为正常调用（Claude Code /goal 判定三态：未满足/已满足/不可能满足）</li>
+<li><strong>试过的路别丢</strong>：压缩时至少保留一行"试过什么、为什么不行"，否则重走老路</li>
+</ul>
+<h3 id="6-agent">6. 多 Agent 转圈三种结构</h3>
+<p>字节面试官那句点题：<strong>能不能再派、能派几层，是 Harness（运行时代码）该管的逻辑，不是根 Agent 判断的</strong>。Claude Code 子 Agent 默认最多嵌到主对话下第三层，到深度上限子 Agent 就没有派生工具了。</p>
+<table>
+<thead>
+<tr>
+<th>结构</th>
+<th>问题</th>
+<th>解法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>来回踢皮球（AutoGen SelectorGroupChat 选错执行者）</td>
+<td>模型每轮选下一个发言人选错</td>
+<td>默认不连续选同一人；selector_func 用代码定转移；candidate_func 缩候选；终止条件（消息数/Token/超时）与或组合</td>
+</tr>
+<tr>
+<td>评审环（Planner-Executor-Critic 打回循环）</td>
+<td>Critic 一直不通过</td>
+<td>返工设次数上限；每次打回指出具体缺什么；重做结果与上次相同不再送审；到上限连结论带原因交人标未通过；"为什么这样设"拿历史通过率拐点数据答（LangChain RubricMiddleware 例填 3）</td>
+</tr>
+<tr>
+<td>各自没超合起来超</td>
+<td>三个子 Agent 各限 50 步互相派活全树跑很久</td>
+<td>步数/时间/钱要有一份<strong>全树共用</strong>的，运行时统一累计；派活带祖先链查有没有绕回去。作者九月实测：预算 100 万 token/2h，实际累计 1.92 亿——预算只写在题面里，各 Agent 只看到自己那份</td>
+</tr>
+</tbody>
+</table>
+<p>OpenAI Agents SDK 的 handoff 循环（两 Agent 来回交接）也被同一个轮数上限截住。</p>
+<h3 id="7">7. 面试两分钟主线</h3>
+<p>① 分清正常循环与死循环（步数涨、状态不走）→ ② 五类终止条件 + 默认值差 3 个数量级要按任务自定 → ③ 硬上限是保险丝，靠指纹+状态回环检测，判据是净进展 → ④ 分级处置提醒→封工具→换上下文→交人，快到线提前收尾交足现场 → ⑤ 回头修根因（报错/空结果/出口/别丢试过的路）→ ⑥ 多 Agent：深度运行时管、评审环设返工上限、预算全树一份。</p>
+<p>易错点：只答"设最大步数"；把框架默认值当保护；指纹只比工具名/不带结果；说"模型自己会停"；撞线只回未完成；多 Agent 各设各的预算。</p>
+<h2 id="_2">关键事实核验表</h2>
+<table>
+<thead>
+<tr>
+<th>原文声称</th>
+<th>核验结果</th>
+<th>依据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Gemini CLI：工具指纹连重 5 遍=循环；文本块 10 次；30 轮后每 5-15 轮（默认 10）判、近 20 轮、置信度 0.9</td>
+<td>✅ 全吻合</td>
+<td>实拉 loopDetectionService.ts：TOOL_CALL_LOOP_THRESHOLD=5、CONTENT_LOOP_THRESHOLD=10、LLM_CHECK_AFTER_TURNS=30、DEFAULT/MIN/MAX_LLM_CHECK_INTERVAL=10/5/15、LLM_LOOP_CHECK_HISTORY_COUNT=20、LLM_CONFIDENCE_THRESHOLD=0.9</td>
+</tr>
+<tr>
+<td>OpenAI Agents SDK 默认 10 轮</td>
+<td>✅ 吻合</td>
+<td>实拉 run_config.py：DEFAULT_MAX_TURNS = 10</td>
+</tr>
+<tr>
+<td>LangGraph 默认 10,007 超步（1.1.4 起）/ Claude Agent SDK 不限 / Claude API 服务端工具每请求 10 次 pause_turn</td>
+<td>⚪ 作者读文档所得（2026-11-11），本轮未逐项复核，引用前看官方文档</td>
+<td>作者明说"以后会变，引用前再看一眼"</td>
+</tr>
+<tr>
+<td>23 位作者 28 场面经遇到此题；样本 515 篇面经</td>
+<td>⚪ 作者自述统计，未核验（面经原帖链接正文均给出）</td>
+<td>文末出处节</td>
+</tr>
+<tr>
+<td>九月多 Agent 实测 1.92 亿 token</td>
+<td>⚪ 作者自述实测，系列第 9 题范围</td>
+<td>正文引用</td>
+</tr>
+</tbody>
+</table>
+<h2 id="_3">关联分析</h2>
+<ul>
+<li><strong>库内同系列</strong>：本文与 [[2026-10-23-多Agent面试题全景-要不要拆怎么拆怎么通信谁汇总.md]]、[[2026-10-24-多Agent架构六问详解-拆分通信汇总与工程管束.md]]、[[2026-10-25-Agent效果评测全链-评测集判分器指标证明与线上验证.md]] 同属「Agent 高频题」汇编系列——前几篇管拆分决策与评测，本篇管运行时循环治理，互补不重叠。10-24 篇的 Critic/验证隔离结论在本篇评审环返工上限一节被再次落实。</li>
+<li><strong>与自有系统有真实关联</strong>（不强行展开）：①Hermes 长 cron/训练盯守 job 的"空转检测"正是指纹法的特例——只比"日志有没有新行"，没有参数/结果维度，误报靠人兜底；②子代理编排（delegate_task）的深度与预算目前无全树共用计数，对应"各自没超合起来超"的第三种结构；③"换干净上下文+压缩试过什么"与会话 compaction 丢指令的问题同构。</li>
+</ul>
+<h2 id="_4">查询拓展</h2>
+<ul>
+<li>Gemini CLI loopDetectionService.ts（检测常量与三层结构的一手实现）</li>
+<li>LangGraph Recursion limit / GRAPH_RECURSION_LIMIT 报错页 / LangChain 内置中间件（ModelCallLimit、RubricMiddleware）</li>
+<li>OpenAI Agents SDK Running agents + run_config.py；Claude Agent SDK agent-loop 页</li>
+<li>AutoGen 终止条件与 SelectorGroupChat 文档</li>
+<li>系列前篇：第 3 题（拆分）、第 5 题（上下文压缩）、第 9 题（最小循环）、第 11 题（重试/幂等）、第 12 题（预算）、第 14 题（漂移与验收）</li>
+</ul>
+<h2 id="_5">趋势判断</h2>
+<ul>
+<li>面经信号：死循环防治已从"知道设上限"升级为 Harness 层必答题（字节直接问"这是你的 Harness 该处理的逻辑"）——运行时治理与 Agent 本体的职责边界正在成为面试分水岭。</li>
+<li>框架默认值差 3 个数量级（10 vs 10007 vs 不限）说明业界尚无循环治理共识，各家把最后防线交给用户自定义；检测层反而已有开源收敛样本（Gemini CLI 三层结构可平移）。</li>
+<li>"净进展"作为循环判据、预算全树共用、深度由运行时管——三个方向大概率进入主流框架的默认中间件（LangChain 已有单工具限额中间件先例）。</li>
+</ul>
+<h2 id="_6">指南分析</h2>
+<p>落地分层（未经拍板不动项目代码）：<br />
+- 阶段 0（当日零成本）：给现有长跑/watchdog 脚本加一行"连续 N 轮无新日志/无状态变化即告警"，把静默空转变成可见信号<br />
+- 阶段 1（最小可行版）：多 Agent/子代理编排引入全树共用预算计数（运行时累计 token/步数，超线终止并交现场摘要）；检测误报阈值按工具校准（指纹必带结果摘要）<br />
+- 阶段 2（带触发条件）：当出现真实转圈事故（撞上限才发现）再做三层检测移植；验收门 = 同类任务撞线率下降 + 无新增误拦<br />
+- 面试准备操作层：带一条亲手查过的转圈轨迹（从第几步重复、上限怎么定、怎么发现的、最后改了哪）+ 一个正常任务步数分布数字</p>
+<h2 id="_7">拓展应用推荐</h2>
+<ul>
+<li>把 Gemini CLI 三层检测结构平移到自有 Agent 桥（glm/auto 桥的重试链已有"失败换路"逻辑，缺指纹化检测层）</li>
+<li>Claude Code /goal 的三态判定（未满足/已满足/不可能满足）可作为任务收口模板——"不可能满足"也是合法结论</li>
+<li>LangGraph RemainingSteps 事前收尾模式适用于任何带步数预算的批处理编排</li>
+</ul>
+<h2 id="_8">归纳总结</h2>
+<p>死循环防治是一道四层防线题：<strong>保险丝（硬上限，按任务步数分布定）→ 检测（指纹+状态回环，判据是净进展）→ 处置（提醒/封路/换上下文/交人的分级，提前收尾交足现场）→ 根因（报错写清、空结果带说明、留"做不到"出口、别丢试过的路）</strong>。多 Agent 场景加两条运行时铁律：派生深度与预算归 Harness 管，全树共用一份计数。它为什么会转，本质是信息不足——补信息的四处入口比任何检测都便宜。</p>
+<h2 id="_9">行动与回访</h2>
+<ul>
+<li>P0：检查现有长跑/watchdog 类 job 是否有"连续无进展"告警维度，缺失即补（阶段 0 动作，低成本）</li>
+<li>待验证/证伪条件：LangGraph 10007 与 Claude API pause_turn 默认值下次引用前对官方文档复核一次；若 Gemini CLI 重构 loopDetectionService.ts 常量，本文"已核验"行失效需重核</li>
+<li>回访：若后续在自有编排中出现真实转圈事故，回读本文第 3/4 节按阶段 1 方案实施并回写效果数据</li>
+</ul>
+<p>→ 相关：2026-10-23-多Agent面试题全景-要不要拆怎么拆怎么通信谁汇总.md<br />
+→ 相关：2026-10-24-多Agent架构六问详解-拆分通信汇总与工程管束.md<br />
+→ 相关：2026-10-25-Agent效果评测全链-评测集判分器指标证明与线上验证.md</p>
+</body>
+</html>
