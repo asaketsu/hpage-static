@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>大模型-开源双线MiniMaxM4与Qwen4端侧MoE</title>
+
+<meta property="og:title" content="大模型-开源双线MiniMaxM4与Qwen4端侧MoE" />
+<meta property="og:type" content="article" />
+<meta property="og:description" content="笔记 | tech-blue" />
+<meta property="og:image" content="https://hpage.top/covers/tech-blue.png" />
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+SC:wght@400..700&family=Noto+Serif+SC:wght@400..700&family=Space+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=DM+Sans:wght@400..700&family=Outfit:wght@400..700&family=Nunito:wght@400..700&family=Merriweather:wght@400..700&family=Playfair+Display:wght@400..700&family=Source+Sans+3:wght@400..700&family=Source+Serif+4:ital,wght@0,400..700;1,400..700&family=Fira+Code:wght@400..600&display=swap');
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Inter', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  line-height: 1.85;
+  font-weight: 450;
+  color: #1e293b;
+  background: #f0f4ff;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.75em;
+  font-weight: 700;
+  color: #1e1b4b;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0.6em;
+}
+
+/* ═══ 标题正式化（2026-08-19）：衬线字体+紧凑字距+适度收紧行高 ═══ */
+h1 {
+  font-family: 'Noto Serif SC', 'Source Serif 4', Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  font-size: 1.6em;
+}
+
+/* ═══ tag 行（2026-08-19）：原首行 #tag 被误解析为 h1，现降级为小号 chips ═══ */
+.tag-line {
+  font-size: 0.78em;
+  line-height: 2.1;
+  margin: 0 0 0.8em 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 10px;
+  background: #f1f0ff;
+  color: #7c3aed;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  font-size: 0.92em;
+  line-height: 1.7;
+  border: 1px solid #7c3aed30;
+}
+
+/* ═══ 生成日期徽标（2026-08-19）：tag 行下方 ═══ */
+.note-date {
+  font-size: 0.75em;
+  color: #1e293b88;
+  margin: -0.4em 0 1.2em 0;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.02em;
+}
+
+h2 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.35em;
+  font-weight: 600;
+  color: #1e1b4b;
+  margin-top: 1.8em;
+  margin-bottom: 0.5em;
+  border-bottom: 1px solid #e0e7ff;
+  padding-bottom: 6px;
+}
+
+h3 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.12em;
+  font-weight: 600;
+  color: #1e1b4bcc;
+  margin-top: 1.4em;
+}
+
+h4 {
+  font-size: 1em;
+  font-weight: 600;
+  color: #1e1b4baa;
+}
+
+a {
+  color: #6d28d9;
+  text-decoration: none;
+  border-bottom: 1px solid #6d28d930;
+  transition: border-color 0.2s;
+}
+
+a:hover {
+  border-bottom-color: #6d28d9;
+}
+
+code {
+  background: #f1f0ff;
+  color: #7c3aed;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+}
+
+pre {
+  background: #1e1b4b;
+  color: #e0e7ff;
+  border: none;
+  padding: 20px 24px;
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.6;
+  font-size: 0.88em;
+  margin: 1.2em 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+blockquote {
+  border-left: 4px solid #7c3aed;
+  margin: 1.2em 0;
+  padding: 12px 20px;
+  color: #1e293bcc;
+  background: #ede9fe;
+  border-radius: 0 6px 6px 0;
+}
+
+/* ═══ 首块引用=元信息块：字号0.75em对齐日期徽标，日期并入末行（2026-08-20）═══ */
+body > blockquote:first-of-type {
+  font-size: 0.75em;
+  font-style: normal;
+  line-height: 1.7;
+  padding: 8px 16px;
+  margin: 0.6em 0 1.2em 0;
+  opacity: 0.92;
+}
+body > blockquote:first-of-type p { margin: 0.15em 0; }
+body > blockquote:first-of-type .meta-date {
+  font-size: 1em;
+  color: #1e293b88;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  letter-spacing: 0.02em;
+  margin: 0.5em 0 0 0;
+}
+
+/* ═══ 有序列表：点缀色序号（Punk微排风）— 数字徽章替代默认数字 ═══ */
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: 2em;
+  margin-bottom: 0.4em;
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #7c3aed;
+  background: #7c3aed18;
+  border-radius: 999px;
+}
+
+/* ═══ checkbox 任务清单：方框可视化（配合 md2html_batch 的 [ ]→checkbox 转换） ═══ */
+input[type="checkbox"] {
+  accent-color: #7c3aed;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.45em;
+  flex-shrink: 0;
+}
+li:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  padding-left: 0;
+  margin-left: 0;
+}
+li:has(> input[type="checkbox"]) input {
+  margin-top: 0.42em;
+}
+
+/* ═══ 图片叙事：图片属于文章叙事的一部分，配呼吸空间 ═══ */
+img {
+  display: block;
+  margin: 1.5em auto;
+  max-width: 100%;
+  border-radius: 8px;
+}
+figure {
+  margin: 1.6em 0;
+}
+
+/* ═══ 代码块 macOS 窗口（Punk微排风）：主题色底 + 红黄绿三点 ═══ */
+pre {
+  position: relative;
+  padding-top: 30px;
+  border-radius: 10px;
+}
+pre::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: 20px 0 0 #febc2e, 40px 0 0 #28c840;
+}
+
+/* ═══ 删除线：失效内容标记（Punk微排） ═══ */
+del {
+  color: #1e293b88;
+  text-decoration-color: #7c3aedaa;
+}
+
+/* ═══ 列表悬挂缩进（修复长文本换行顶格）：适配移动端 + Punk微排序号风 ═══ */
+ul, ol {
+  padding-left: max(1em, min(1.5em, calc((100vw - 320px) * 0.05)));
+}
+li {
+  padding-right: 0.5em;
+  line-height: 1.65;
+}
+li > ul, li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0.3em;
+}
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0 !important;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: max(1.6em, calc((100vw - 320px) * 0.1));
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: clamp(0.7em, 2.5vw, 0.78em);
+  font-weight: 600;
+  color: #7c3aed;
+  background: #7c3aed18;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* ═══ table：样式化（2026-08-14 修复——曾误设 display:none 导致所有笔记表格隐形） ═══ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.4em 0;
+  font-size: 0.92em;
+  line-height: 1.55;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #e0e7ff;
+  border-radius: 6px;
+  font-feature-settings: 'tnum' 1, 'liga' 0;
+}
+th, td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid #e0e7ff;
+  display: table-cell;
+}
+th {
+  background: #ede9fe;
+  font-weight: 600;
+  color: #7c3aed;
+  border-bottom: 2px solid #7c3aed;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #ede9fe80; }
+
+img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 8px 0;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: #e0e7ff;
+  margin: 2.5em 0;
+}
+
+ul, ol {
+  padding-left: 1.6em;
+}
+
+li { margin-bottom: 4px; }
+
+strong { color: #1e1b4b; }
+
+
+
+/* 响应式 */
+@media (max-width: 640px) {
+  body { padding: 20px 16px; }
+  h1 { font-size: 1.45em; }
+  h2 { font-size: 1.2em; }
+  pre { padding: 14px 16px; font-size: 0.82em; }
+}
+
+/* 打印优化 */
+@media print {
+  body { background: white; color: black; max-width: 100%; }
+  pre { border: 1px solid #ddd; box-shadow: none; }
+  a { color: #333; border-bottom: none; }
+}
+</style>
+</head>
+<body><!--HPGATE--><script>(function(){
+"use strict";
+if(location.hostname!=="hpage.top"&&location.hostname!=="www.hpage.top")return;
+var S="25b2c244d2406b3ba7a2d9a885b29392",H="63ff3da78c281ed6a51bd4e525de71a2e46012464e9874ca013b3189cbf63730",I=600000,K="hpgate_v2",TTL=600000,bc=null;
+try{bc=new BroadcastChannel("hpgate_bc")}catch(e){}
+try{localStorage.removeItem(K)}catch(e){}
+function load(){try{var v=JSON.parse(sessionStorage.getItem(K)||"null");if(v&&v.h===H&&typeof v.t==="number"&&Date.now()-v.t<TTL)return v}catch(e){}return null}
+function save(t){try{sessionStorage.setItem(K,JSON.stringify({h:H,t:t}))}catch(e){}}
+function drop(){try{sessionStorage.removeItem(K)}catch(e){}}
+function relock(){drop();location.replace(location.pathname+"?_g="+Date.now())}
+function unlockedState(){
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if(d.q===1){var v=load();if(v){try{bc.postMessage({a:1,h:H,t:v.t})}catch(e){}}}};
+function chk(){
+var v=load();
+if(!v){relock();return}
+fetch(location.pathname+"?_g="+Date.now(),{cache:"no-store"})
+.then(function(r){return r.text()})
+.then(function(t){
+var m=t.match(/H="([0-9a-f]{64})"/);
+if(!m||m[1]!==H)relock();
+}).catch(function(){});
+}
+setInterval(chk,60000);
+window.__hpgateCheck=chk;
+}
+var ok=!!load();
+if(ok){unlockedState();return}
+var st=document.createElement("style");
+st.id="hpgate-style";
+st.textContent="body>*:not(#hpgate){display:none!important}body{overflow:hidden!important;background:#0d1020!important}";
+document.head.appendChild(st);
+var o=null,pw=null,err=null,go=null,pending=null;
+function showGate(){
+pending=null;
+o=document.createElement("div");
+o.id="hpgate";
+o.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 50% 40%,#1b2140 0%,#0d1020 60%,#090b16 100%);font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;";
+o.innerHTML='<div style="width:min(360px,86vw);padding:40px 36px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.5);text-align:center;">'
++'<div style="font-size:34px;margin-bottom:10px;">🔐</div>'
++'<div style="color:#e8eaf6;font-size:17px;font-weight:600;letter-spacing:.5px;margin-bottom:22px;">私有知识库 · 访问验证</div>'
++'<input id="hpgate-pw" type="password" autocomplete="off" placeholder="请输入访问密码" style="width:100%;box-sizing:border-box;padding:12px 14px;font-size:16px;color:#e8eaf6;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:10px;outline:none;" />'
++'<div id="hpgate-err" style="color:#ff8a8a;font-size:13px;height:18px;margin:8px 0 2px;"></div>'
++'<button id="hpgate-go" style="width:100%;padding:12px;font-size:15px;font-weight:600;color:#fff;background:linear-gradient(135deg,#5b6ee8,#7c4de8);border:none;border-radius:10px;cursor:pointer;">进入</button>'
++'</div>';
+(document.body||document.documentElement).appendChild(o);
+pw=o.querySelector("#hpgate-pw");err=o.querySelector("#hpgate-err");go=o.querySelector("#hpgate-go");
+go.addEventListener("click",unlock);
+pw.addEventListener("keydown",function(e){if(e.key==="Enter")unlock()});
+setTimeout(function(){try{pw.focus()}catch(e){}},50);
+}
+function pass(broadcast,adoptT){
+var t=adoptT||Date.now();
+save(t);
+if(broadcast&&bc){try{bc.postMessage({u:1,h:H,t:t})}catch(e){}}
+if(pending){try{clearTimeout(pending)}catch(e){}pending=null}
+if(st){st.remove()}
+if(o){o.remove()}
+unlockedState();
+}
+function unlock(){
+var v=pw.value;
+if(!v)return;
+err.textContent="";
+if(!(window.crypto&&crypto.subtle&&window.TextEncoder)){err.textContent="当前环境不支持安全验证，请用 HTTPS 访问";return}
+crypto.subtle.importKey("raw",new TextEncoder().encode(v),{name:"PBKDF2"},false,["deriveBits"]).then(function(k){
+return crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new TextEncoder().encode(S),iterations:I},k,256);
+}).then(function(d){
+var h=Array.prototype.map.call(new Uint8Array(d),function(b){return("0"+b.toString(16)).slice(-2)}).join("");
+if(h===H)pass(true);
+else{err.textContent="密码不正确，请重试";pw.value="";pw.focus()}
+}).catch(function(){err.textContent="验证失败，请重试"});
+}
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if((d.a===1||d.u===1)&&d.h===H&&typeof d.t==="number"&&Date.now()-d.t<TTL)pass(false,d.t)};
+if(bc){try{bc.postMessage({q:1})}catch(e){}}
+if(bc){pending=setTimeout(showGate,300)}else{showGate()}
+})();
+</script><!--/HPGATE-->
+<h1 id="2026-12-minimax-m4-moe-qwen4-35b-a3b-moe">大模型：2026-12 开源双线 —— MiniMax M4 巨 MoE 与 Qwen4-35B-A3B 端侧 MoE</h1>
+<blockquote>
+<p>探索日期 2026-12-07 | 兴趣等级 L5（固定核心词跟踪） | 来源数量 8 篇（llm-stats / felloai / agentspulse / aihot / datalearner / 赢政天下 / agentpedia / 李英平模型卡解读）| 前序笔记 <code>explore/2026-12-04-云端前沿大模型侦察-Qwen4Max与KimiK3开源权重格局.md</code></p>
+
+<p class="meta-date">生成日期 2026-12-07</p></blockquote>
+<h2 id="4">核心发现（4 个）</h2>
+<ol>
+<li><strong>开源旗舰进入"2T+ 总参 / &lt;100B 激活"时代</strong>。MiniMax M4（12-03 发布）总参 2.74T、每 token 仅激活 66B，68 层、384 路由专家（top-4）+1 共享专家，全层采用 MSA2 稀疏注意力，原生多模态（631M 视觉编码器，支持图像/视频输入），1M token 上下文。API 定价 $0.80/$3.10 per 1M，缓存命中 $0.05。在自家 30 项基准表中 27 项居开源权重模型之首，但对 Claude Opus 5.5 / Fable 5.2 / GPT-6.2 Sol / Gemini 4 Neon <strong>零项总体领先</strong>——长视野编码类落后 25-31 分。</li>
+<li><strong>"open-weight"可以是营销话术</strong>。M4 发布时权重未放出、license 未公布，仅 GitHub README 一句 "We will release the weights soon"（安全评估后数周内）。Artificial Analysis 已将其归类为 Proprietary。采购/自托管决策必须以「权重仓库+license 文件实际存在」为准，不以厂商口径为准。</li>
+<li><strong>端侧 MoE 拐点出现</strong>。Qwen4-35B-A3B（12-04 开源，Apache 2.0）：35B 主参 / 每 token 激活 3B，另有 20B n-gram embedding + 2B MTP（总存储 57B）。混合注意力架构（Gated DeltaNet 线性注意力 + Qwen Sparse Attention 交替），256 专家选 8+1。Artificial Analysis 评为 <strong>150B 参数以下最智能模型</strong>（Intelligence Index 25，领先 Inkling 2 Mini 5 分），在总参与激活参两条帕累托前沿上。Unsloth 3 分钟内适配，IQ1_S 量化最低 9.3GB 内存可跑。</li>
+<li><strong>MoE 只省算力不省显存，且"能跑"≠"能用"</strong>。Q4 量化需 ~24GB 显存或 32GB 内存，BF16 需 80GB+；xhigh 推理模式单任务 ~175M 输出 token、14.3 分钟（同档中位数 5.3 分钟的近 3 倍）。真正端侧实时场景（秒级响应）仍不成立；1M 上下文的真实价值在私有化 RAG / 离线 agent 长文档，不在手机助手。</li>
+</ol>
+<h2 id="_1">关键概念</h2>
+<p><strong>M4 与 Qwen4-35B-A3B 规格对比</strong></p>
+<pre><code>                MiniMax M4              Qwen4-35B-A3B
+发布日          2026-12-03              2026-12-04
+总参数          2.74T                   35B(+22B 附加) ≈ 57B 存储
+激活/token      66B                     3B(计算) / 全权重必须驻留
+注意力          MSA2 稀疏(全68层)       DeltaNet线性+Sparse交替(40层)
+上下文          1M                      1,048,576 原生
+License         未公布(权重未发)        Apache 2.0(实发)
+最低内存        ~1.4TB@4bit(服务器级)   9.3GB@IQ1_S / 19.9GB@IQ4_XS
+定位            云端旗舰                本地可部署
+</code></pre>
+<p><strong>Qwen4-35B-A3B 混合层模式</strong>（每 4 层一组）：<code>10 × (3 × (Gated DeltaNet → MoE) → 1 × (Qwen Sparse Attention → MoE))</code>——线性注意力承担长程记忆吞吐，稀疏注意力（MQA indexer，检索预算 2,048 token）承担精确检索。n-gram bigram/trigram 表（10M 表项/20B 参数）在第 2 层注入，不增加计算开销；MTP 头投机解码社区实测 4-bit llama.cpp 提速约 22%（Apple M5）。</p>
+<h2 id="skill">与现有工作的关联（Skill/笔记改进建议）</h2>
+<ul>
+<li><strong>P0 → <code>nexa-local-inference</code> / 侧车</strong>：Qwen4-35B-A3B 是 Jetson/NAS 本地部署的强候选（19.9GB@IQ4_XS 恰好落在 NAS 现役显存/内存区间），但<strong>旧版 llama.cpp / vLLM 无法加载</strong>——Gated DeltaNet MoE 需要新版推理引擎。升级前勿投入下载时间。</li>
+<li><strong>P1 → 12-04 云端侦察笔记</strong>：该笔记覆盖 Qwen4Max/KimiK3，本篇补齐 M4 与小尺寸 Qwen4，两条笔记构成 12 月开源格局完整拼图；后续 HF trending 扫描（队列 pending 的端侧侦察任务）应把「open-weight 承诺未兑现」作为去重判断项——M4 权重落地当天才是真正入库时机。</li>
+<li><strong>P2 → <code>llm-inference-optimization</code></strong>：MTP 投机解码在 4-bit 量化模型上 +22% 的社区实测，可作为已有 MTP 笔记的端侧实测补充数据点。</li>
+</ul>
+<h2 id="actionable-insights">Actionable Insights</h2>
+<ol>
+<li><strong>选型分界线清晰化</strong>：需要自托管/微调/数据驻留 → 只看权重+license 实际已发布的模型（Qwen4-35B-A3B / Kimi K3.1 Pro 等）；M4 在权重落地前按 API 云模型对待。</li>
+<li><strong>端侧候选池更新</strong>：Qwen4-35B-A3B 替代 Qwen3 系列小模型的候选位——Apache 2.0 + 1M 上下文 + 32GB 可跑三件同时成立，开源市场无先例；但先验证推理引擎兼容性再拉权重。</li>
+<li><strong>厂商自报分数一律折价</strong>：M4 30 项基准全出自家表、Qwen4 12 项中 4 项引自 Artificial Analysis / Mercor 榜，口径混杂，尚无统一第三方复现。</li>
+</ol>
+<h2 id="_2">关键风险与盲点</h2>
+<ul>
+<li>M4 权重发布时间与 license 条款均未定，"数周内"是厂商承诺非合同【官方声明，未验证】。</li>
+<li>Qwen4-35B-A3B 发布仅 3 天，无第三方复现、无 LMArena 条目，HF 上的社区微调版不构成质量证据【独立机构仅 AA 一家】。</li>
+<li>xhigh 推理的 3× 延迟惩罚意味着"智能指数"排名不能直接换算为交互体验排名【官方转引，社区实测 Apple M5 单平台】。</li>
+</ul>
+<h2 id="_3">一页速查</h2>
+<blockquote>
+<p><strong>12 月开源双线</strong>：M4=2.74T/66B 激活/1M ctx/权重未发（云模型）；Qwen4-35B-A3B=35B/3B 激活/Apache 2.0/权重实发（本地候选）。判断模型属性看权重仓库+license 文件，不看宣传词。MoE 省算力不省显存——57B 存储参数按 Q4≈24GB 显存/32GB 内存预算。端侧实时（秒级）仍不可行，可行的是私有 RAG/离线 agent。</p>
+</blockquote>
+<h2 id="_4">待深入</h2>
+<ul>
+<li>M4 权重发布后的实际 GGUF 量化尺寸与推理引擎支持矩阵</li>
+<li>MSA2 稀疏注意力与 Qwen Sparse Attention 的检索预算机制对比（两者都是"稀疏检索+预算块"思路，可能同源）</li>
+<li>队列 pending 的「端侧模型侦察 HF trending GGUF」任务执行时纳入上述两款</li>
+</ul>
+<h2 id="_5">来源列表</h2>
+<ol>
+<li>https://llm-stats.com/ai-news — MiniMax M4 发布速报（2026-12-03）</li>
+<li>https://felloai.com/minimax-m4 — M4 规格/价格/权重状态</li>
+<li>https://agentspulse.github.io/tutorials/minimax-m4-benchmark — M4 30 项基准拆解（78 页技术报告）</li>
+<li>https://www.university-365.com/post/minimax-m4-a-2-74t-open-weight-flagship-whose-weights-have-not-shipped — "open-weight 是承诺非事实"独立分析</li>
+<li>https://aihot.news/story/e086f6c3-bf88-4034-b10b-8db26c5bc0b4 — Qwen4-35B-A3B 发布时间线</li>
+<li>https://www.datalearner.com/ai-models/pretrained-models/qwen4-35b-a3b — 参数构成（n-gram/MTP 附加）</li>
+<li>https://www.yingzheng.com/article/qwen4-35b-a3b-on-device-intelligence-release-2026 — 端侧可用性独立判断</li>
+<li>https://bye-lemon.github.io/models/qwen4-35b-a3b — 架构细节与显存现实</li>
+</ol>
+</body>
+</html>
