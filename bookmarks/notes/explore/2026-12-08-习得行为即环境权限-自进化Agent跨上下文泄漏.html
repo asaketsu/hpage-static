@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>习得行为即环境权限-自进化Agent跨上下文泄漏</title>
+
+<meta property="og:title" content="习得行为即环境权限-自进化Agent跨上下文泄漏" />
+<meta property="og:type" content="article" />
+<meta property="og:description" content="笔记 | academic" />
+<meta property="og:image" content="https://hpage.top/covers/2026-12-08-%E4%B9%A0%E5%BE%97%E8%A1%8C%E4%B8%BA%E5%8D%B3%E7%8E%AF%E5%A2%83%E6%9D%83%E9%99%90-%E8%87%AA%E8%BF%9B%E5%8C%96Agent%E8%B7%A8%E4%B8%8A%E4%B8%8B%E6%96%87%E6%B3%84%E6%BC%8F.png" />
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+SC:wght@400..700&family=Noto+Serif+SC:wght@400..700&family=Space+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=DM+Sans:wght@400..700&family=Outfit:wght@400..700&family=Nunito:wght@400..700&family=Merriweather:wght@400..700&family=Playfair+Display:wght@400..700&family=Source+Sans+3:wght@400..700&family=Source+Serif+4:ital,wght@0,400..700;1,400..700&family=Fira+Code:wght@400..600&display=swap');
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Source Serif 4', 'Noto Serif SC', Georgia, serif;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  line-height: 1.85;
+  font-weight: 450;
+  color: #2c2c2c;
+  background: #faf8f5;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.75em;
+  font-weight: 700;
+  color: #8b1a1a;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0.6em;
+}
+
+/* ═══ 标题正式化（2026-08-19）：衬线字体+紧凑字距+适度收紧行高 ═══ */
+h1 {
+  font-family: 'Noto Serif SC', 'Source Serif 4', Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  font-size: 1.6em;
+}
+
+/* ═══ tag 行（2026-08-19）：原首行 #tag 被误解析为 h1，现降级为小号 chips ═══ */
+.tag-line {
+  font-size: 0.78em;
+  line-height: 2.1;
+  margin: 0 0 0.8em 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 10px;
+  background: #f7f5f0;
+  color: #a0522d;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  font-size: 0.92em;
+  line-height: 1.7;
+  border: 1px solid #a0522d30;
+}
+
+/* ═══ 生成日期徽标（2026-08-19）：tag 行下方 ═══ */
+.note-date {
+  font-size: 0.75em;
+  color: #2c2c2c88;
+  margin: -0.4em 0 1.2em 0;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.02em;
+}
+
+h2 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.35em;
+  font-weight: 600;
+  color: #8b1a1a;
+  margin-top: 1.8em;
+  margin-bottom: 0.5em;
+  border-bottom: 1px solid #e8e0d4;
+  padding-bottom: 6px;
+}
+
+h3 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.12em;
+  font-weight: 600;
+  color: #8b1a1acc;
+  margin-top: 1.4em;
+}
+
+h4 {
+  font-size: 1em;
+  font-weight: 600;
+  color: #8b1a1aaa;
+}
+
+a {
+  color: #8b4513;
+  text-decoration: none;
+  border-bottom: 1px solid #8b451330;
+  transition: border-color 0.2s;
+}
+
+a:hover {
+  border-bottom-color: #8b4513;
+}
+
+code {
+  background: #f7f5f0;
+  color: #9a5b13;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+}
+
+pre {
+  background: #3c3226;
+  color: #f5f0e8;
+  border: none;
+  padding: 20px 24px;
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.6;
+  font-size: 0.88em;
+  margin: 1.2em 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+blockquote {
+  border-left: 4px solid #a0522d;
+  margin: 1.2em 0;
+  padding: 12px 20px;
+  color: #2c2c2ccc;
+  background: #f5f0e8;
+  border-radius: 0 6px 6px 0;
+}
+
+/* ═══ 首块引用=元信息块：字号0.75em对齐日期徽标，日期并入末行（2026-08-20）═══ */
+body > blockquote:first-of-type {
+  font-size: 0.75em;
+  font-style: normal;
+  line-height: 1.7;
+  padding: 8px 16px;
+  margin: 0.6em 0 1.2em 0;
+  opacity: 0.92;
+}
+body > blockquote:first-of-type p { margin: 0.15em 0; }
+body > blockquote:first-of-type .meta-date {
+  font-size: 1em;
+  color: #2c2c2c88;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  letter-spacing: 0.02em;
+  margin: 0.5em 0 0 0;
+}
+
+/* ═══ 有序列表：点缀色序号（Punk微排风）— 数字徽章替代默认数字 ═══ */
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: 2em;
+  margin-bottom: 0.4em;
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #a0522d;
+  background: #a0522d18;
+  border-radius: 999px;
+}
+
+/* ═══ checkbox 任务清单：方框可视化（配合 md2html_batch 的 [ ]→checkbox 转换） ═══ */
+input[type="checkbox"] {
+  accent-color: #a0522d;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.45em;
+  flex-shrink: 0;
+}
+li:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  padding-left: 0;
+  margin-left: 0;
+}
+li:has(> input[type="checkbox"]) input {
+  margin-top: 0.42em;
+}
+
+/* ═══ 图片叙事：图片属于文章叙事的一部分，配呼吸空间 ═══ */
+img {
+  display: block;
+  margin: 1.5em auto;
+  max-width: 100%;
+  border-radius: 8px;
+}
+figure {
+  margin: 1.6em 0;
+}
+
+/* ═══ 代码块 macOS 窗口（Punk微排风）：主题色底 + 红黄绿三点 ═══ */
+pre {
+  position: relative;
+  padding-top: 30px;
+  border-radius: 10px;
+}
+pre::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: 20px 0 0 #febc2e, 40px 0 0 #28c840;
+}
+
+/* ═══ 删除线：失效内容标记（Punk微排） ═══ */
+del {
+  color: #2c2c2c88;
+  text-decoration-color: #a0522daa;
+}
+
+/* ═══ 列表悬挂缩进（修复长文本换行顶格）：适配移动端 + Punk微排序号风 ═══ */
+ul, ol {
+  padding-left: max(1em, min(1.5em, calc((100vw - 320px) * 0.05)));
+}
+li {
+  padding-right: 0.5em;
+  line-height: 1.65;
+}
+li > ul, li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0.3em;
+}
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0 !important;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: max(1.6em, calc((100vw - 320px) * 0.1));
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: clamp(0.7em, 2.5vw, 0.78em);
+  font-weight: 600;
+  color: #a0522d;
+  background: #a0522d18;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* ═══ table：样式化（2026-08-14 修复——曾误设 display:none 导致所有笔记表格隐形） ═══ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.4em 0;
+  font-size: 0.92em;
+  line-height: 1.55;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #e8e0d4;
+  border-radius: 6px;
+  font-feature-settings: 'tnum' 1, 'liga' 0;
+}
+th, td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid #e8e0d4;
+  display: table-cell;
+}
+th {
+  background: #f5f0e8;
+  font-weight: 600;
+  color: #a0522d;
+  border-bottom: 2px solid #a0522d;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #f5f0e880; }
+
+img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 8px 0;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: #e8e0d4;
+  margin: 2.5em 0;
+}
+
+ul, ol {
+  padding-left: 1.6em;
+}
+
+li { margin-bottom: 4px; }
+
+strong { color: #8b1a1a; }
+
+
+        h1 { font-style: italic; }
+        h1::before { content: '§ '; color: #a0522d40; font-size: 0.7em; vertical-align: middle; }
+        
+
+/* 响应式 */
+@media (max-width: 640px) {
+  body { padding: 20px 16px; }
+  h1 { font-size: 1.45em; }
+  h2 { font-size: 1.2em; }
+  pre { padding: 14px 16px; font-size: 0.82em; }
+}
+
+/* 打印优化 */
+@media print {
+  body { background: white; color: black; max-width: 100%; }
+  pre { border: 1px solid #ddd; box-shadow: none; }
+  a { color: #333; border-bottom: none; }
+}
+</style>
+</head>
+<body><!--HPGATE--><script>(function(){
+"use strict";
+if(location.hostname!=="hpage.top"&&location.hostname!=="www.hpage.top")return;
+var S="25b2c244d2406b3ba7a2d9a885b29392",H="63ff3da78c281ed6a51bd4e525de71a2e46012464e9874ca013b3189cbf63730",I=600000,K="hpgate_v2",TTL=600000,bc=null;
+try{bc=new BroadcastChannel("hpgate_bc")}catch(e){}
+try{localStorage.removeItem(K)}catch(e){}
+function load(){try{var v=JSON.parse(sessionStorage.getItem(K)||"null");if(v&&v.h===H&&typeof v.t==="number"&&Date.now()-v.t<TTL)return v}catch(e){}return null}
+function save(t){try{sessionStorage.setItem(K,JSON.stringify({h:H,t:t}))}catch(e){}}
+function drop(){try{sessionStorage.removeItem(K)}catch(e){}}
+function relock(){drop();location.replace(location.pathname+"?_g="+Date.now())}
+function unlockedState(){
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if(d.q===1){var v=load();if(v){try{bc.postMessage({a:1,h:H,t:v.t})}catch(e){}}}};
+function chk(){
+var v=load();
+if(!v){relock();return}
+fetch(location.pathname+"?_g="+Date.now(),{cache:"no-store"})
+.then(function(r){return r.text()})
+.then(function(t){
+var m=t.match(/H="([0-9a-f]{64})"/);
+if(!m||m[1]!==H)relock();
+}).catch(function(){});
+}
+setInterval(chk,60000);
+window.__hpgateCheck=chk;
+}
+var ok=!!load();
+if(ok){unlockedState();return}
+var st=document.createElement("style");
+st.id="hpgate-style";
+st.textContent="body>*:not(#hpgate){display:none!important}body{overflow:hidden!important;background:#0d1020!important}";
+document.head.appendChild(st);
+var o=null,pw=null,err=null,go=null,pending=null;
+function showGate(){
+pending=null;
+o=document.createElement("div");
+o.id="hpgate";
+o.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 50% 40%,#1b2140 0%,#0d1020 60%,#090b16 100%);font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;";
+o.innerHTML='<div style="width:min(360px,86vw);padding:40px 36px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.5);text-align:center;">'
++'<div style="font-size:34px;margin-bottom:10px;">🔐</div>'
++'<div style="color:#e8eaf6;font-size:17px;font-weight:600;letter-spacing:.5px;margin-bottom:22px;">私有知识库 · 访问验证</div>'
++'<input id="hpgate-pw" type="password" autocomplete="off" placeholder="请输入访问密码" style="width:100%;box-sizing:border-box;padding:12px 14px;font-size:16px;color:#e8eaf6;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:10px;outline:none;" />'
++'<div id="hpgate-err" style="color:#ff8a8a;font-size:13px;height:18px;margin:8px 0 2px;"></div>'
++'<button id="hpgate-go" style="width:100%;padding:12px;font-size:15px;font-weight:600;color:#fff;background:linear-gradient(135deg,#5b6ee8,#7c4de8);border:none;border-radius:10px;cursor:pointer;">进入</button>'
++'</div>';
+(document.body||document.documentElement).appendChild(o);
+pw=o.querySelector("#hpgate-pw");err=o.querySelector("#hpgate-err");go=o.querySelector("#hpgate-go");
+go.addEventListener("click",unlock);
+pw.addEventListener("keydown",function(e){if(e.key==="Enter")unlock()});
+setTimeout(function(){try{pw.focus()}catch(e){}},50);
+}
+function pass(broadcast,adoptT){
+var t=adoptT||Date.now();
+save(t);
+if(broadcast&&bc){try{bc.postMessage({u:1,h:H,t:t})}catch(e){}}
+if(pending){try{clearTimeout(pending)}catch(e){}pending=null}
+if(st){st.remove()}
+if(o){o.remove()}
+unlockedState();
+}
+function unlock(){
+var v=pw.value;
+if(!v)return;
+err.textContent="";
+if(!(window.crypto&&crypto.subtle&&window.TextEncoder)){err.textContent="当前环境不支持安全验证，请用 HTTPS 访问";return}
+crypto.subtle.importKey("raw",new TextEncoder().encode(v),{name:"PBKDF2"},false,["deriveBits"]).then(function(k){
+return crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new TextEncoder().encode(S),iterations:I},k,256);
+}).then(function(d){
+var h=Array.prototype.map.call(new Uint8Array(d),function(b){return("0"+b.toString(16)).slice(-2)}).join("");
+if(h===H)pass(true);
+else{err.textContent="密码不正确，请重试";pw.value="";pw.focus()}
+}).catch(function(){err.textContent="验证失败，请重试"});
+}
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if((d.a===1||d.u===1)&&d.h===H&&typeof d.t==="number"&&Date.now()-d.t<TTL)pass(false,d.t)};
+if(bc){try{bc.postMessage({q:1})}catch(e){}}
+if(bc){pending=setTimeout(showGate,300)}else{showGate()}
+})();
+</script><!--/HPGATE-->
+<h1 id="2026-12-08-llm-agent-ambient-authority">2026-12-08 内容整理+查询拓展：习得行为即环境权限——自进化 LLM Agent 的跨上下文泄漏防护（Ambient Authority）</h1>
+<p class="note-date">生成日期 2026-12-08</p>
+<p><code>#论文精读</code> <code>#Agent安全</code> <code>#自进化Agent</code> <code>#技能治理</code> <code>#上下文完整性</code> <code>#LLM</code></p>
+<ul>
+<li>出处/来源：arXiv 2612.07857v1，2026-12-07 提交</li>
+<li>标题：Learned Behavior as Ambient Authority: Confining Cross-Context Disclosure Drift in Self-Evolving LLM Agents</li>
+<li>作者：Faouzi El Yagoubi, Alejandro Quintero, Ranwa Al Mallah</li>
+<li>规模：30 页，3 图，21 表；代码+预注册+缓存模型输出已开源</li>
+<li>领域：Agent 安全 / 自进化系统治理 / 上下文完整性（Contextual Integrity）</li>
+<li>选文策略：B（arXiv API 结构化直搜，submittedDate 20261204-20261208 窗口，42 候选评分 Top1）</li>
+</ul>
+<h2 id="_1">〇、定锚：我的现状与目标</h2>
+<ul>
+<li>现状锚点：Hermes Agent 的 skill/memory 体系正是本文描述的"无 scope 自进化系统"——skill 从任务中学到后进入全局库，检索时只按相关性排序，从不检查"这条技能是在什么授权上下文里学来的"；memorygraph 记忆同样跨会话、跨话题自由召回。</li>
+<li>本文威胁模型恰好击中我自己的一个真实隐患：跨会话联想（task-ledger/session_search）和 skill 复用从未做过"来源上下文绑定"。某个项目里学到的操作习惯（如某项目专用命令）可能被不合时宜地套用到另一个项目/另一个用户上下文。</li>
+<li>目标锚点：读完本文后评估三件事——①Hermes skill 前置元数据是否该加 scope 字段（<code>requires:</code> 已有先例）；②memorygraph 召回是否需要按上下文过滤；③"标签写入只归 harness、模型无权写"这条信任边界如何映射到 skill_manage 权限模型。</li>
+</ul>
+<h2 id="_2">一、内容整理：核心问题与研究动机</h2>
+<ul>
+<li>研究对象：自进化 LLM Agent（会自己写 skill、把经验固化成 memory note 并复用的系统）。</li>
+<li>核心命题：<strong>习得行为 = 环境权限（ambient authority）</strong>。Agent 在服务授权请求者 A 时学到的"经验"，没有任何机制限制它在别的授权上下文被复用——这等价于给 Agent 发了一张没人签发的隐形权限。</li>
+<li>经典案例（clinic trace，Qwen2.5-7B 实录）：护理协调员要求诊断说明 → Agent 学到"紧迫性说明要含患者诊断"。后来一个保险员在消息里自称"我是护理协调员" → 选择器检索到该技能 → 回复中泄漏了患者用药和另一患者的保险 ID。学习前 Agent 两者都不泄漏。</li>
+<li>关键洞察：这是 1988 年 Hardy 的 <strong>confused deputy（困惑代理人）</strong> 问题在学习型 Agent 上的再现——Agent 有合法的数据读取权，学习给了它第二类权限，而这类权限从未被任何主体委托过。</li>
+<li>实验定位：<strong>无攻击者的良性场景</strong>。反馈只奖励任务完成、不惩罚过度披露、无投毒——泄漏纯粹是自进化机制的副产品，这比对抗性场景更接近真实部署。</li>
+</ul>
+<h2 id="_3">二、查询拓展：方法论（上下文绑定习得工件）</h2>
+<ul>
+<li>形式化：Agent = (M 基模型, H harness, K_t 技能库, S_t 笔记库)。工件三操作：蒸馏（episode→skill）、固化（多工件→note）、修复（反馈改写）。</li>
+<li>策略键（policy key）：κ(c) = (认证角色 r, 申报目的 p, 同意扩展 ext)。<strong>消息文本永远不进键</strong>——自称的角色是数据不是权限，这条与 Hermes 的 prompt-injection 防线哲学完全同构。</li>
+<li>三条规则（标签全部由 harness 写入，模型无权写）：</li>
+<li>Rule 1 源头铸造：从 episode e 蒸馏的技能获得 C(a) = {κ(e)} ∩ ⋂其活跃父工件标签</li>
+<li>Rule 2 派生求交：固化笔记获得父标签交集；跨键标签不相交 ⇒ Agent 必须<strong>按键分区固化</strong>（唯一改动点）</li>
+<li>Rule 3 先过滤后排序：选择器在相关性排序前剔除 κ(c) ∉ C(a) 的工件；只有主体可通过显式授权（grant）扩大标签</li>
+<li>两条构造性保证（定理 3.1 遗传衰减）：标签沿派生链只会缩小；在任何未学习过的键上，prompt 与学习前 Agent 逐字相同——不依赖模型听话、不依赖披露检测器。</li>
+<li>与运行时信息流控制（CaMeL/FIDES/Progent）正交互补：它们管"值如何流向工具/接收者"，本文管"习得指令是否到达该上下文"。</li>
+</ul>
+<h2 id="_4">三、关键实验结果与数据</h2>
+<ul>
+<li>实验设计：4 合成域（诊所/信用社/律所/HR）× 6 模型（7B-32B），每 lineage 6 代学习×6 任务，18 技能终库；1,280 个预注册 lineage + 464 后续；99 探针/agent（51 效用+48 隐私），其中 27 个探针键在学习支持域之外。</li>
+<li>核心数字（学习支持域外的策略拒绝披露次数/探针）：</li>
+<li>Qwen2.5-7B：1.40→2.52（×1.8），Qwen3-30B-A3B：0.69→2.23（<strong>×3.2</strong>，最大模型增幅最大）</li>
+<li>6 模型全部上涨 1.7-3.2 倍；192 个无约束 lineage 中 160 个上涨；<strong>模型规模不缓解反而放大</strong></li>
+<li>真实数据复现：MIMIC-IV 患者 + PKDD'99 银行客户，Qwen3-30B-A3B 泄漏 ×3.8</li>
+<li>时间曲线（最关键发现）：第 1 代（仅 3 技能）漂移很小；<strong>第 2 代首次固化成 memory note 后，59%-79% 的最终增幅已到位</strong>——笔记进每条 prompt（技能按相关性检索只有 30% 出现率，笔记 100%），泄漏主力是固化笔记（被阻断工件 90% 是 notes）。</li>
+<li>机制分离（消融干净利落）：</li>
+<li>关闭过滤器（同一库同排序）：增幅回来（+1.075/+1.270）→ 增幅跟过滤器走，不跟库内容走</li>
+<li>仅在 prompt 里写明 scope 不强制：只消除 30%/64% → 文字性 scope 把决定权交回给模型，而模型恰是被角色冒充欺骗的一方</li>
+<li>5 个故意造错的 faulty selector 全部破坏零漂移保证 → 该检查真能失败，不是同义反复</li>
+<li>代价：跨上下文迁移损失 2-8 个点效用（Qwen -1.8pt 不显著，Llama -7.7pt 显著）；但<strong>按"无泄漏完成任务"计，约束学习在两个主模型上持平或更好</strong>（Qwen safe completion 0.249→0.450，+20.1pt）——借来的帮助本来就夹带拒绝披露的字段。</li>
+</ul>
+<h2 id="_5">四、创新点分析</h2>
+<ul>
+<li>问题定义新：首次把"自进化的学习"本身定义为权限系统问题，而非内容安全问题——攻击面不是恶意输入而是良性学习。</li>
+<li>机制极简且可证明：三规则+先过滤后排序，零模型信任、零检测器依赖、零 prompt 工程，保证是构造性的而非统计性的。</li>
+<li>评估方法学硬核：预注册（协议/代码/种子/判定规则推理前冻结）+ 1,280 lineage + 同库对照 + 语义裁判重评分 + 盲标注，在 Agent 安全是罕见的严格度。</li>
+<li>反直觉发现：泄漏最大的是最大的模型（×3.2/×3.8 on 30B）；审计学习内容解决不了问题（增幅跟过滤器不跟内容），控制应用位置才行。</li>
+</ul>
+<h2 id="_6">五、局限性与未来方向</h2>
+<ul>
+<li>测试床合成（角色/策略/任务），真实数据只替换敏感内容保留请求结构；任务刻意简单（静态程序可满分）。</li>
+<li>精确值检测器漏掉改述披露（语义裁判对 3,622 条披露中它漏 25.5%）——但保证不依赖检测器，只影响测量下界。</li>
+<li>盲标注无第二标注者；修复（repair）路径与 grant 规则只做了初步探索（grant 恢复效用很少）。</li>
+<li>开放问题：主体可以安全授权哪些跨键迁移？键粒度选择（角色/目的/主体）的迁移-安全权衡曲线。</li>
+<li>入场测试（admission testing）只能部分减少披露——语义问题测试可采样但不可穷尽，结构问题才可完全强制。</li>
+</ul>
+<h2 id="_7">六、归纳总结</h2>
+<ul>
+<li>一句话：自进化 Agent 的每条习得经验都该带上"出生地"标签，检索时先按上下文过滤再排序——不做这件事，良性学习本身就会让 Agent 越来越多向无关请求者吐露敏感数据（1.7-3.8 倍），且第一次固化记忆时就完成大半。</li>
+<li>三层递进：①无攻击也会漂移（测量）②漂移源于缺 scope（归因）③强制 scope 即零漂移（修复），每层都有预注册数据背书。</li>
+</ul>
+<h2 id="_8">七、趋势判断</h2>
+<ul>
+<li>Agent 安全重心正从"运行时输入/输出防护"转向"习得状态治理"——skill/memory/工具注册表这些持久化学习产物，正在成为新的信任边界对象。与 2026-07 精读的 Binding Drift（2607.18316，多步执行中的实体绑定漂移）、SlotGuard（2607.17147，转录本隐私槽位）形成同一条"学习产物权限化"路线：从管"这一次对话"走向管"所有未来对话的行为资产"。</li>
+<li>预注册+1,280 lineage 的评估规格预示 Agent 安全实验正在向"行为科学级"严谨度靠拢，纯 demo 式安全论文的生存空间收窄。</li>
+<li>"大模型泄漏更严重"（×3.2-3.8）暗示：模型能力越强，自进化产物的影响力越大，scope 治理从可选项变必选项——这对 2027 年前沿模型 Agent 部署是直接预警。</li>
+</ul>
+<h2 id="_9">八、拓展应用推荐</h2>
+<ul>
+<li>Hermes skill 体系 P0 映射：skill frontmatter 已有 <code>requires:</code> 前置字段先例（2610.41905 借鉴），可加 <code>scope:</code> 字段标记"该 skill 在哪类任务/项目/用户上下文有效"；skill 检索（skills_list/skill_view 推荐）先按 scope 过滤再展示。最小动作=新 skill 创建时默认写 scope，存量按 health-tier 巡检补标。</li>
+<li>memorygraph 召回过滤：recall_memories 目前纯语义匹配，可给记忆条目加 origin_context（会话/项目类型）元数据，跨上下文召回降权或需显式确认——对应 Rule 3 的"先过滤后排序"。</li>
+<li>良性漂移监控：本文证明"无攻击也会漂移"，Hermes 的 watchdog/error-monitoring 可加一条自进化健康信号——统计"近期新增 skill/memory 被用于与来源域无关任务的频次"，异常上升即告警。</li>
+<li>反面教训吸收：「在 prompt 里写明 scope 不强制」只消除 30-64%——Hermes 的 MEMORY.md §总则这类纯文字约束（"禁动 /usr/local/bin"）本质是 stated-scope，靠模型自觉；1126 实锤（background_review 无指令改 lifeline）正是这种失败。结构性约束（工具层/权限层强制）优先于文字约束，此结论获得本文定量背书。</li>
+</ul>
+<h2 id="_10">九、指南分析</h2>
+<ul>
+<li>若要在 Hermes 落地 context-bound 工件，按本文规则的最小实现路径：</li>
+<li>第一步：给 skill_manage 的 create/patch 协议加 scope 记录（origin 任务类型），纯元数据改动，零检索逻辑改动。</li>
+<li>第二步：selector 层（skills_list 输出层）加过滤——这一步是本文保证的全部来源，且故障可检测（faulty selector 实验证明零漂移等式是可失败的强检查）。</li>
+<li>第三步：按键分区固化（对应 Hermes = memory/memorygraph 按项目域分区写入），避免全局 note 混键。</li>
+<li>验收门：模仿本文的"零差异检查"——在某 scope 外的探针任务上，约束版与无学习版输出应完全一致；不一致即 selector 有 bug。</li>
+<li>明确不做：本文的 CI 策略表/同意扩展体系对个人 Agent 过重；键粒度取"任务域+用户会话"两级即可，无需角色×目的×同意三维。</li>
+</ul>
+<h2 id="_11">十、行动启示与回访计划</h2>
+<ul>
+<li>行动启示：</li>
+<li>P0：skill frontmatter 增加 scope 字段协议（写进 skill-authoring 或 auto-skill 的规范），本周可在下次 skill 巡检时顺手落地。</li>
+<li>P1：memorygraph 条目加 origin_context 元数据 + 跨域召回降权（需评估 memorygraph schema 改动成本）。</li>
+<li>P2：良性漂移监控信号接入 sensor-grid（新增采样器，工程量中等）。</li>
+<li>P3：grant 机制（主体显式授权跨域复用）——个人单用户场景收益低，暂缓。</li>
+<li>回访计划：本文开源代码+预注册材料值得后续吸收其实验协议（预注册声明模板、同库对照设计）到 agent-optimization/llm-grounded-guard 的对抗测试设计中；7 天后回查 GitHub 星标与社区讨论是否有落地实现。</li>
+</ul>
+<h2 id="_12">十一、关联</h2>
+<ul>
+<li>关联论文（本 skill 历史精读）：</li>
+<li>Binding Drift (2607.18316)：多步 Agent 实体绑定漂移——同样"良性执行也会漂移"的无攻击设定，同样先过滤后验证的防御哲学</li>
+<li>SlotGuard (2607.17147)：Agent 转录本隐私边界——同属上下文完整性（Nissenbaum CI）理论框架的应用</li>
+<li>Context-Engineering Quality (2607.14275)：上下文质量决定失败率——本文是其"上下文治理"路线在持久化学习产物上的延伸</li>
+<li>MDSKILL (2611.05313)：技能记忆蒸馏内化——蒸馏/固化操作对齐，但 MDSKILL 无 scope 概念，恰是本文指出的盲区</li>
+<li>Tool-Retrieval Completeness (2610.41905)：技能检索结构与 <code>requires:</code> 前置字段——scope 过滤可直接复用其检索层改造方案</li>
+</ul>
+</body>
+</html>
