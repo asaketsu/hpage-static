@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>大模型评估数据污染-检测演进与基准生命周期</title>
+
+<meta property="og:title" content="大模型评估数据污染-检测演进与基准生命周期" />
+<meta property="og:type" content="article" />
+<meta property="og:description" content="笔记 | tech-blue" />
+<meta property="og:image" content="https://hpage.top/covers/tech-blue.png" />
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+SC:wght@400..700&family=Noto+Serif+SC:wght@400..700&family=Space+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=DM+Sans:wght@400..700&family=Outfit:wght@400..700&family=Nunito:wght@400..700&family=Merriweather:wght@400..700&family=Playfair+Display:wght@400..700&family=Source+Sans+3:wght@400..700&family=Source+Serif+4:ital,wght@0,400..700;1,400..700&family=Fira+Code:wght@400..600&display=swap');
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Inter', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  line-height: 1.85;
+  font-weight: 450;
+  color: #1e293b;
+  background: #f0f4ff;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.75em;
+  font-weight: 700;
+  color: #1e1b4b;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0.6em;
+}
+
+/* ═══ 标题正式化（2026-08-19）：衬线字体+紧凑字距+适度收紧行高 ═══ */
+h1 {
+  font-family: 'Noto Serif SC', 'Source Serif 4', Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  font-size: 1.6em;
+}
+
+/* ═══ tag 行（2026-08-19）：原首行 #tag 被误解析为 h1，现降级为小号 chips ═══ */
+.tag-line {
+  font-size: 0.78em;
+  line-height: 2.1;
+  margin: 0 0 0.8em 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 10px;
+  background: #f1f0ff;
+  color: #7c3aed;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  font-size: 0.92em;
+  line-height: 1.7;
+  border: 1px solid #7c3aed30;
+}
+
+/* ═══ 生成日期徽标（2026-08-19）：tag 行下方 ═══ */
+.note-date {
+  font-size: 0.75em;
+  color: #1e293b88;
+  margin: -0.4em 0 1.2em 0;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.02em;
+}
+
+h2 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.35em;
+  font-weight: 600;
+  color: #1e1b4b;
+  margin-top: 1.8em;
+  margin-bottom: 0.5em;
+  border-bottom: 1px solid #e0e7ff;
+  padding-bottom: 6px;
+}
+
+h3 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.12em;
+  font-weight: 600;
+  color: #1e1b4bcc;
+  margin-top: 1.4em;
+}
+
+h4 {
+  font-size: 1em;
+  font-weight: 600;
+  color: #1e1b4baa;
+}
+
+a {
+  color: #6d28d9;
+  text-decoration: none;
+  border-bottom: 1px solid #6d28d930;
+  transition: border-color 0.2s;
+}
+
+a:hover {
+  border-bottom-color: #6d28d9;
+}
+
+code {
+  background: #f1f0ff;
+  color: #7c3aed;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+}
+
+pre {
+  background: #1e1b4b;
+  color: #e0e7ff;
+  border: none;
+  padding: 20px 24px;
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.6;
+  font-size: 0.88em;
+  margin: 1.2em 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+blockquote {
+  border-left: 4px solid #7c3aed;
+  margin: 1.2em 0;
+  padding: 12px 20px;
+  color: #1e293bcc;
+  background: #ede9fe;
+  border-radius: 0 6px 6px 0;
+}
+
+/* ═══ 首块引用=元信息块：字号0.75em对齐日期徽标，日期并入末行（2026-08-20）═══ */
+body > blockquote:first-of-type {
+  font-size: 0.75em;
+  font-style: normal;
+  line-height: 1.7;
+  padding: 8px 16px;
+  margin: 0.6em 0 1.2em 0;
+  opacity: 0.92;
+}
+body > blockquote:first-of-type p { margin: 0.15em 0; }
+body > blockquote:first-of-type .meta-date {
+  font-size: 1em;
+  color: #1e293b88;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  letter-spacing: 0.02em;
+  margin: 0.5em 0 0 0;
+}
+
+/* ═══ 有序列表：点缀色序号（Punk微排风）— 数字徽章替代默认数字 ═══ */
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: 2em;
+  margin-bottom: 0.4em;
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #7c3aed;
+  background: #7c3aed18;
+  border-radius: 999px;
+}
+
+/* ═══ checkbox 任务清单：方框可视化（配合 md2html_batch 的 [ ]→checkbox 转换） ═══ */
+input[type="checkbox"] {
+  accent-color: #7c3aed;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.45em;
+  flex-shrink: 0;
+}
+li:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  padding-left: 0;
+  margin-left: 0;
+}
+li:has(> input[type="checkbox"]) input {
+  margin-top: 0.42em;
+}
+
+/* ═══ 图片叙事：图片属于文章叙事的一部分，配呼吸空间 ═══ */
+img {
+  display: block;
+  margin: 1.5em auto;
+  max-width: 100%;
+  border-radius: 8px;
+}
+figure {
+  margin: 1.6em 0;
+}
+
+/* ═══ 代码块 macOS 窗口（Punk微排风）：主题色底 + 红黄绿三点 ═══ */
+pre {
+  position: relative;
+  padding-top: 30px;
+  border-radius: 10px;
+}
+pre::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: 20px 0 0 #febc2e, 40px 0 0 #28c840;
+}
+
+/* ═══ 删除线：失效内容标记（Punk微排） ═══ */
+del {
+  color: #1e293b88;
+  text-decoration-color: #7c3aedaa;
+}
+
+/* ═══ 列表悬挂缩进（修复长文本换行顶格）：适配移动端 + Punk微排序号风 ═══ */
+ul, ol {
+  padding-left: max(1em, min(1.5em, calc((100vw - 320px) * 0.05)));
+}
+li {
+  padding-right: 0.5em;
+  line-height: 1.65;
+}
+li > ul, li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0.3em;
+}
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0 !important;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: max(1.6em, calc((100vw - 320px) * 0.1));
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: clamp(0.7em, 2.5vw, 0.78em);
+  font-weight: 600;
+  color: #7c3aed;
+  background: #7c3aed18;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* ═══ table：样式化（2026-08-14 修复——曾误设 display:none 导致所有笔记表格隐形） ═══ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.4em 0;
+  font-size: 0.92em;
+  line-height: 1.55;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #e0e7ff;
+  border-radius: 6px;
+  font-feature-settings: 'tnum' 1, 'liga' 0;
+}
+th, td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid #e0e7ff;
+  display: table-cell;
+}
+th {
+  background: #ede9fe;
+  font-weight: 600;
+  color: #7c3aed;
+  border-bottom: 2px solid #7c3aed;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #ede9fe80; }
+
+img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 8px 0;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: #e0e7ff;
+  margin: 2.5em 0;
+}
+
+ul, ol {
+  padding-left: 1.6em;
+}
+
+li { margin-bottom: 4px; }
+
+strong { color: #1e1b4b; }
+
+
+
+/* 响应式 */
+@media (max-width: 640px) {
+  body { padding: 20px 16px; }
+  h1 { font-size: 1.45em; }
+  h2 { font-size: 1.2em; }
+  pre { padding: 14px 16px; font-size: 0.82em; }
+}
+
+/* 打印优化 */
+@media print {
+  body { background: white; color: black; max-width: 100%; }
+  pre { border: 1px solid #ddd; box-shadow: none; }
+  a { color: #333; border-bottom: none; }
+}
+</style>
+</head>
+<body><!--HPGATE--><script>(function(){
+"use strict";
+if(location.hostname!=="hpage.top"&&location.hostname!=="www.hpage.top")return;
+var S="25b2c244d2406b3ba7a2d9a885b29392",H="63ff3da78c281ed6a51bd4e525de71a2e46012464e9874ca013b3189cbf63730",I=600000,K="hpgate_v2",TTL=600000,bc=null;
+try{bc=new BroadcastChannel("hpgate_bc")}catch(e){}
+try{localStorage.removeItem(K)}catch(e){}
+function load(){try{var v=JSON.parse(sessionStorage.getItem(K)||"null");if(v&&v.h===H&&typeof v.t==="number"&&Date.now()-v.t<TTL)return v}catch(e){}return null}
+function save(t){try{sessionStorage.setItem(K,JSON.stringify({h:H,t:t}))}catch(e){}}
+function drop(){try{sessionStorage.removeItem(K)}catch(e){}}
+function relock(){drop();location.replace(location.pathname+"?_g="+Date.now())}
+function unlockedState(){
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if(d.q===1){var v=load();if(v){try{bc.postMessage({a:1,h:H,t:v.t})}catch(e){}}}};
+function chk(){
+var v=load();
+if(!v){relock();return}
+fetch(location.pathname+"?_g="+Date.now(),{cache:"no-store"})
+.then(function(r){return r.text()})
+.then(function(t){
+var m=t.match(/H="([0-9a-f]{64})"/);
+if(!m||m[1]!==H)relock();
+}).catch(function(){});
+}
+setInterval(chk,60000);
+window.__hpgateCheck=chk;
+}
+var ok=!!load();
+if(ok){unlockedState();return}
+var st=document.createElement("style");
+st.id="hpgate-style";
+st.textContent="body>*:not(#hpgate){display:none!important}body{overflow:hidden!important;background:#0d1020!important}";
+document.head.appendChild(st);
+var o=null,pw=null,err=null,go=null,pending=null;
+function showGate(){
+pending=null;
+o=document.createElement("div");
+o.id="hpgate";
+o.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 50% 40%,#1b2140 0%,#0d1020 60%,#090b16 100%);font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;";
+o.innerHTML='<div style="width:min(360px,86vw);padding:40px 36px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.5);text-align:center;">'
++'<div style="font-size:34px;margin-bottom:10px;">🔐</div>'
++'<div style="color:#e8eaf6;font-size:17px;font-weight:600;letter-spacing:.5px;margin-bottom:22px;">私有知识库 · 访问验证</div>'
++'<input id="hpgate-pw" type="password" autocomplete="off" placeholder="请输入访问密码" style="width:100%;box-sizing:border-box;padding:12px 14px;font-size:16px;color:#e8eaf6;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:10px;outline:none;" />'
++'<div id="hpgate-err" style="color:#ff8a8a;font-size:13px;height:18px;margin:8px 0 2px;"></div>'
++'<button id="hpgate-go" style="width:100%;padding:12px;font-size:15px;font-weight:600;color:#fff;background:linear-gradient(135deg,#5b6ee8,#7c4de8);border:none;border-radius:10px;cursor:pointer;">进入</button>'
++'</div>';
+(document.body||document.documentElement).appendChild(o);
+pw=o.querySelector("#hpgate-pw");err=o.querySelector("#hpgate-err");go=o.querySelector("#hpgate-go");
+go.addEventListener("click",unlock);
+pw.addEventListener("keydown",function(e){if(e.key==="Enter")unlock()});
+setTimeout(function(){try{pw.focus()}catch(e){}},50);
+}
+function pass(broadcast,adoptT){
+var t=adoptT||Date.now();
+save(t);
+if(broadcast&&bc){try{bc.postMessage({u:1,h:H,t:t})}catch(e){}}
+if(pending){try{clearTimeout(pending)}catch(e){}pending=null}
+if(st){st.remove()}
+if(o){o.remove()}
+unlockedState();
+}
+function unlock(){
+var v=pw.value;
+if(!v)return;
+err.textContent="";
+if(!(window.crypto&&crypto.subtle&&window.TextEncoder)){err.textContent="当前环境不支持安全验证，请用 HTTPS 访问";return}
+crypto.subtle.importKey("raw",new TextEncoder().encode(v),{name:"PBKDF2"},false,["deriveBits"]).then(function(k){
+return crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new TextEncoder().encode(S),iterations:I},k,256);
+}).then(function(d){
+var h=Array.prototype.map.call(new Uint8Array(d),function(b){return("0"+b.toString(16)).slice(-2)}).join("");
+if(h===H)pass(true);
+else{err.textContent="密码不正确，请重试";pw.value="";pw.focus()}
+}).catch(function(){err.textContent="验证失败，请重试"});
+}
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if((d.a===1||d.u===1)&&d.h===H&&typeof d.t==="number"&&Date.now()-d.t<TTL)pass(false,d.t)};
+if(bc){try{bc.postMessage({q:1})}catch(e){}}
+if(bc){pending=setTimeout(showGate,300)}else{showGate()}
+})();
+</script><!--/HPGATE-->
+<h1 id="_1">大模型评估数据污染：检测方法演进与基准生命周期</h1>
+<blockquote>
+<p>探索日期 2026-12-08 | 兴趣等级 L5（固定核心词跟踪） | 来源数量 6 篇（ArxivReview 综述 / arXiv 2606.03305 / LLM测评-07 博客 / ACL 2026 / arXiv 2510.09259 / 百度开发者社区）| 前序笔记 <code>explore/2026-12-07-大模型可解释性-SAE因果干预与运行时控制.md</code>（互补角度：可解释性管模型内部，本篇管评估外部有效性）</p>
+
+<p class="meta-date">生成日期 2026-12-08</p></blockquote>
+<h2 id="4">核心发现（4 个）</h2>
+<ol>
+<li><strong>检测方法已走完三代范式，但 2026 年的最新审计证明它们在真实场景下集体不可靠</strong>。时间线：n-gram 重叠（2020，表面匹配）→ Min-K% Prob / 困惑度阈值（2023，概率统计，成为标准基线）→ CDD 输出分布峰值度（2024，黑盒）→ RADAR 注意力/隐藏态机制分析（2025，白盒，变体污染 93.0% 准确率）→ DyePack 后门标记样本（2026，主动防御，可计算 FPR）→ Stereological Theory（2026，基准覆盖度几何盲点的理论极限）。范式主线：表面匹配 → 分布统计 → 机制解释 → 主动防御。</li>
+<li><strong>arXiv 2606.03305 实锤"可靠性鸿沟"：335 次审计评估只有 201 次结果正确（60%）</strong>。三大主流范式（LLM Dataset Inference / Post-Hoc DI / CoDeC）在 25 个模型（Pythia/OLMo 2/文化医疗垂域模型，至 27B）上系统评测，暴露两个被忽视的失效模式：①<strong>分布偏移</strong>——嫌疑集与验证集不满足 IID 假设时 LLM DI 大量误报（垂域模型场景检测性能"高度不一致"）；②<strong>尺度约束</strong>——基准只有几千条，比预训练语料小几个数量级，Post-Hoc DI 在此规模下统计功效不足。结论直白：<strong>统计检测目前不能替代透明的数据溯源（provenance）</strong>。</li>
+<li><strong>基准是软件系统不是数据集——生命周期"发布→采纳→污染→exploit→退役"约两年走完</strong>。SWE-bench Verified（2021 黄金标准）2026-02 正式退役，死因是题目被背下来了而非题错了。四种失效机制并行：数据污染（答案进训练集）、评分缺陷（某基准最难档约六成失败任务用例本身有错）、环境腐化（Terminal-Bench 2.0→2.1 修正 28/89 个任务）、主动 exploit（弱验证器被自动化流水线数轮攻破）。另有"饱和"是毕业式失效——污染=分数突然跳升，饱和=渐进趋平，可据此区分。</li>
+<li><strong>"污染是否毁掉排名"出现重要反共识</strong>：2026-07 论文《Contamination Inflates Scores but Rarely Reorders Leaderboards》论证污染虚高绝对分数、但很少重排模型座次（重构为 anchor-item 违反问题）——与"跨模型比较是污染最先摧毁的操作"（座次对比），这直接对立的两个结论都是活跃观点，读榜时两套逻辑都要留一份。</li>
+</ol>
+<h2 id="_2">关键概念</h2>
+<p><strong>检测范式对比速查</strong></p>
+<pre><code>范式          代表            核心信号        权限    强项            死穴
+─────────────────────────────────────────────────────────────────
+表面匹配     n-gram          字符串重叠      数据    零成本          改写即失效
+概率统计     Min-K% Prob     低概率token均值 白盒    52.19% AUROC    RL后训练失效
+分布黑盒     CDD/DVD         采样峰值度/方差 黑盒    穿透表面改写    小模型≈随机猜测
+机制白盒     RADAR/LaRA      注意力熵/隐藏态 白盒    变体污染93%     需中间层激活
+主动防御     DyePack         后门激活率      黑盒    可计算FPR       需预埋后门样本
+源头规避     LiveBench等     时间新颖性      黑盒    无需检测        生成质量噪声
+</code></pre>
+<p><strong>RL 后训练是检测信号的新断裂带</strong>：RL 优化奖励而非似然，基于 log-prob 的经典信号（PPL/Min-K%）在 RLHF/GRPO 后的模型上性能骤降。当前两条补救路线：①熵探针（Entropy-Temp/Noise/Self-Critique——污染样本的输出分布熵异常波动+过度自信）；②层级表征分析（LaRA——奖励驱动过拟合在内部表征留下"指纹"，即使输出分布正常）。这对大量使用 RL 后训练的 2026 代模型意味着：<strong>老检测器对新模型的报告基本不可信</strong>。</p>
+<p><strong>数据集公开度五档光谱</strong>（判分数可信度的第一道门槛）：</p>
+<table>
+<thead>
+<tr>
+<th>档位</th>
+<th>例子</th>
+<th>第三方复测</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>① 完全公开</td>
+<td>MMLU / GPQA / SWE-bench</td>
+<td>能</td>
+</tr>
+<tr>
+<td>② 需申请</td>
+<td>OSWorld 2.0（gated 镜像）</td>
+<td>部分</td>
+</tr>
+<tr>
+<td>③ 防污染保密</td>
+<td>FrontierMath（仅 10 题样例）/ ARC-AGI-3</td>
+<td>基本不能</td>
+</tr>
+<tr>
+<td>④ 安全敏感</td>
+<td>ExploitBench</td>
+<td>需审查</td>
+</tr>
+<tr>
+<td>⑤ 存疑</td>
+<td>SRE-Bench（厂商报告版）</td>
+<td>未知</td>
+</tr>
+</tbody>
+</table>
+<p>关键反直觉点：<strong>保密不是不透明，是防污染设计</strong>——FrontierMath/ARC-AGI-3 保密恰是为防题目进训练集；代价是外界无法独立验证。原则：<strong>越难独立复测的分数，越要打折看待</strong>。</p>
+<p><strong>GPT-6 Astra 发布的三现场实证</strong>（2026-09，一场发布三种腐烂同时上演）：ARC-AGI-3 官方 harness 99.9% vs ARC Prize 标准 harness 复测 62.7%（测场被测方控制）；ExploitBench 旧题 100% vs 抗污染新题版 39.0%（旧漏洞利用法已进训练集，换新题现原形）；FrontierMath 97.6% 出自接受 OpenAI 资助的 Epoch AI（尺子与被测方有资金关联）。</p>
+<h2 id="skill">与现有工作的关联（Skill/笔记改进建议）</h2>
+<ul>
+<li><strong>P0 → 自建评测铁律</strong>：本机所有 eval 体系（ASA 站立验收、AirCraft 垂域模型评测、Agent 效果评测 10-25 笔记）同样暴露于污染链——<strong>评测集一旦公开过/被模型见过，判分就退化成测记忆</strong>。对应动作：评测集版本化+候选模型从未见过评测文本；关键验收用扰动变体（GSM-SEM 思路：等价改写后性能暴跌=记忆信号）。</li>
+<li><strong>P1 → 读榜纪律并入选型流程</strong>：12-04/12-07 两篇侦察笔记已记录"厂商自报分数一律折价"，本篇给出可操作判据——先过六项自查（最近更新时间/污染审计报告/评分代码开源/中立维护/是否接近满分/数据可复测），任何一项不过即降权。</li>
+<li><strong>P2 → 10-30 AI 安全评测基准全景笔记的续篇</strong>：那篇管"评什么"，本篇管"分数还能不能信"，两篇构成评估可信度的完整闭环。</li>
+</ul>
+<h2 id="actionable-insights">Actionable Insights</h2>
+<ol>
+<li><strong>信溯源不信检测</strong>：2606.03305 的核心结论——统计检测目前只是"暗示性信号"（大多数模型家族会在至少某些基准上被误标），训练数据截止日+数据来源声明比任何检测器都硬。选型时优先找发布了 cut-off date 和去污染声明的模型。</li>
+<li><strong>绝对分数当下限，座次别当差距</strong>：被污染的分数仍是能力的上界——把公开数字当"它能不能做这一类任务"的下限参考，绝不当作两个候选之间差距的度量（两个模型暴露程度差异可大于能力差异）。</li>
+<li><strong>基准有效寿命默认两年</strong>：流行公开集合从发布到第一代"背过它"的模型问世约两年；任何条目比榜上模型还老的排行榜，主动生疑。</li>
+<li><strong>自建评测防污染三件套</strong>：时间戳隔离（评测集晚于模型训练截止）+ 扰动变体验证（等价改写不掉分才是真能力）+ 私有题库动态采样（LLMEval-Fair 的 22 万题库+每次随机子集模式）。</li>
+</ol>
+<h2 id="_3">关键风险与盲点</h2>
+<ul>
+<li>检测方法的有效性结论高度依赖实验 regime：CDD 在小模型上接近随机猜测，但黑盒方法在大模型闭源场景仍有实用价值——<strong>任何"方法 X 有效"的结论都隐含模型规模/训练阶段前提</strong>，跨档外推是本领域最常见误读【综述实证，中等证据强度】。</li>
+<li>RL 是否"放大"污染影响仍是理论推测，现有证据只支持"RL 掩盖似然信号"【综述标注：推测多、实验少】。</li>
+<li>动态基准（LiveBench/BeyondBench）从源头规避污染但引入生成质量噪声，"动态基准质量"目前无统一度量标准——动态≠更可信，只是换了一种风险【官方论文+社区复现混合】。</li>
+<li>百度开发者社区文章描述的"轻微改动掉 20 分即过拟合"是合理推断但无对应具体基准审计报告支撑【社区观点，未验证】。</li>
+</ul>
+<h2 id="_4">一页速查</h2>
+<blockquote>
+<p><strong>读榜四则</strong>：①先查尺子年龄——公开基准寿命约两年，过期榜比没榜危险；②先查测场——被测方控制的 harness 分数按环境差异打折（99.9% vs 62.7% 实证）；③先查口径——旧题满分无意义，抗污染新题版才是真分数（100% vs 39.0% 实证）；④先查利益——受益方自管的尺子等独立复测再信。<strong>检测三层信号：输出统计（便宜/RL 后失效）→ 内部机制（准/要白盒）→ 主动防御（可证明/要预埋）</strong>。2026 定论：统计检测不能替代数据溯源，绝对分数当下限、座次不当差距。</p>
+</blockquote>
+<h2 id="_5">待深入</h2>
+<ul>
+<li>DyePack 后门样本设计与 FPR 计算细节（主动防御范式对本机 eval 集的适配成本）</li>
+<li>"污染很少重排座次" vs "座次最先被毁"两派论文的对撞：锚定项假设各自隐含什么评估分布</li>
+<li>CoDeC / LLM Dataset Inference 的开源审计基准（2606.03305 已开源）能否低成本用于验证垂域模型数据纯净度</li>
+</ul>
+<h2 id="_6">来源列表</h2>
+<ol>
+<li>https://www.arxivreview.com/surveys/LLM%20Benchmark%20Contamination%20and%20Evaluation%20Robustness — 方法演进综述（阿里云开发者社区节译，2026）</li>
+<li>https://arxiv.org/abs/2606.03305 — The Reliability Gap in Benchmark Auditing（335 评估/201 正确，2026-06）</li>
+<li>https://blog.lvjianqing.xyz/article/llm-bench-07-650e24bc — 榜单会腐烂：污染、刷分与退役（基准生命周期+Astra 三案例）</li>
+<li>https://aclanthology.org/2026.acl-long.1390.pdf — Controllable Contamination Detection with Statistical Guarantees（ACL 2026）</li>
+<li>https://arxiv.org/html/2510.09259v2 — Detecting Data Contamination from RL Post-training（RL 后训练断裂带）</li>
+<li>https://developer.baidu.com/article/details/9805867 — 代码能力评测"刷榜"识别（扰动验证视角）</li>
+</ol>
+</body>
+</html>
