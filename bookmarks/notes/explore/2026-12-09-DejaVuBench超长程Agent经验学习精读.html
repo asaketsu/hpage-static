@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DejaVuBench超长程Agent经验学习精读</title>
+
+<meta property="og:title" content="DejaVuBench超长程Agent经验学习精读" />
+<meta property="og:type" content="article" />
+<meta property="og:description" content="笔记 | academic" />
+<meta property="og:image" content="https://hpage.top/covers/academic.png" />
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+SC:wght@400..700&family=Noto+Serif+SC:wght@400..700&family=Space+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=DM+Sans:wght@400..700&family=Outfit:wght@400..700&family=Nunito:wght@400..700&family=Merriweather:wght@400..700&family=Playfair+Display:wght@400..700&family=Source+Sans+3:wght@400..700&family=Source+Serif+4:ital,wght@0,400..700;1,400..700&family=Fira+Code:wght@400..600&display=swap');
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Source Serif 4', 'Noto Serif SC', Georgia, serif;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  line-height: 1.85;
+  font-weight: 450;
+  color: #2c2c2c;
+  background: #faf8f5;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.75em;
+  font-weight: 700;
+  color: #8b1a1a;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0.6em;
+}
+
+/* ═══ 标题正式化（2026-08-19）：衬线字体+紧凑字距+适度收紧行高 ═══ */
+h1 {
+  font-family: 'Noto Serif SC', 'Source Serif 4', Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  font-size: 1.6em;
+}
+
+/* ═══ tag 行（2026-08-19）：原首行 #tag 被误解析为 h1，现降级为小号 chips ═══ */
+.tag-line {
+  font-size: 0.78em;
+  line-height: 2.1;
+  margin: 0 0 0.8em 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 10px;
+  background: #f7f5f0;
+  color: #a0522d;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  font-size: 0.92em;
+  line-height: 1.7;
+  border: 1px solid #a0522d30;
+}
+
+/* ═══ 生成日期徽标（2026-08-19）：tag 行下方 ═══ */
+.note-date {
+  font-size: 0.75em;
+  color: #2c2c2c88;
+  margin: -0.4em 0 1.2em 0;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.02em;
+}
+
+h2 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.35em;
+  font-weight: 600;
+  color: #8b1a1a;
+  margin-top: 1.8em;
+  margin-bottom: 0.5em;
+  border-bottom: 1px solid #e8e0d4;
+  padding-bottom: 6px;
+}
+
+h3 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.12em;
+  font-weight: 600;
+  color: #8b1a1acc;
+  margin-top: 1.4em;
+}
+
+h4 {
+  font-size: 1em;
+  font-weight: 600;
+  color: #8b1a1aaa;
+}
+
+a {
+  color: #8b4513;
+  text-decoration: none;
+  border-bottom: 1px solid #8b451330;
+  transition: border-color 0.2s;
+}
+
+a:hover {
+  border-bottom-color: #8b4513;
+}
+
+code {
+  background: #f7f5f0;
+  color: #9a5b13;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+}
+
+pre {
+  background: #3c3226;
+  color: #f5f0e8;
+  border: none;
+  padding: 20px 24px;
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.6;
+  font-size: 0.88em;
+  margin: 1.2em 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+blockquote {
+  border-left: 4px solid #a0522d;
+  margin: 1.2em 0;
+  padding: 12px 20px;
+  color: #2c2c2ccc;
+  background: #f5f0e8;
+  border-radius: 0 6px 6px 0;
+}
+
+/* ═══ 首块引用=元信息块：字号0.75em对齐日期徽标，日期并入末行（2026-08-20）═══ */
+body > blockquote:first-of-type {
+  font-size: 0.75em;
+  font-style: normal;
+  line-height: 1.7;
+  padding: 8px 16px;
+  margin: 0.6em 0 1.2em 0;
+  opacity: 0.92;
+}
+body > blockquote:first-of-type p { margin: 0.15em 0; }
+body > blockquote:first-of-type .meta-date {
+  font-size: 1em;
+  color: #2c2c2c88;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  letter-spacing: 0.02em;
+  margin: 0.5em 0 0 0;
+}
+
+/* ═══ 有序列表：点缀色序号（Punk微排风）— 数字徽章替代默认数字 ═══ */
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: 2em;
+  margin-bottom: 0.4em;
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #a0522d;
+  background: #a0522d18;
+  border-radius: 999px;
+}
+
+/* ═══ checkbox 任务清单：方框可视化（配合 md2html_batch 的 [ ]→checkbox 转换） ═══ */
+input[type="checkbox"] {
+  accent-color: #a0522d;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.45em;
+  flex-shrink: 0;
+}
+li:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  padding-left: 0;
+  margin-left: 0;
+}
+li:has(> input[type="checkbox"]) input {
+  margin-top: 0.42em;
+}
+
+/* ═══ 图片叙事：图片属于文章叙事的一部分，配呼吸空间 ═══ */
+img {
+  display: block;
+  margin: 1.5em auto;
+  max-width: 100%;
+  border-radius: 8px;
+}
+figure {
+  margin: 1.6em 0;
+}
+
+/* ═══ 代码块 macOS 窗口（Punk微排风）：主题色底 + 红黄绿三点 ═══ */
+pre {
+  position: relative;
+  padding-top: 30px;
+  border-radius: 10px;
+}
+pre::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: 20px 0 0 #febc2e, 40px 0 0 #28c840;
+}
+
+/* ═══ 删除线：失效内容标记（Punk微排） ═══ */
+del {
+  color: #2c2c2c88;
+  text-decoration-color: #a0522daa;
+}
+
+/* ═══ 列表悬挂缩进（修复长文本换行顶格）：适配移动端 + Punk微排序号风 ═══ */
+ul, ol {
+  padding-left: max(1em, min(1.5em, calc((100vw - 320px) * 0.05)));
+}
+li {
+  padding-right: 0.5em;
+  line-height: 1.65;
+}
+li > ul, li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0.3em;
+}
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0 !important;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: max(1.6em, calc((100vw - 320px) * 0.1));
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: clamp(0.7em, 2.5vw, 0.78em);
+  font-weight: 600;
+  color: #a0522d;
+  background: #a0522d18;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* ═══ table：样式化（2026-08-14 修复——曾误设 display:none 导致所有笔记表格隐形） ═══ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.4em 0;
+  font-size: 0.92em;
+  line-height: 1.55;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #e8e0d4;
+  border-radius: 6px;
+  font-feature-settings: 'tnum' 1, 'liga' 0;
+}
+th, td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid #e8e0d4;
+  display: table-cell;
+}
+th {
+  background: #f5f0e8;
+  font-weight: 600;
+  color: #a0522d;
+  border-bottom: 2px solid #a0522d;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #f5f0e880; }
+
+img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 8px 0;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: #e8e0d4;
+  margin: 2.5em 0;
+}
+
+ul, ol {
+  padding-left: 1.6em;
+}
+
+li { margin-bottom: 4px; }
+
+strong { color: #8b1a1a; }
+
+
+        h1 { font-style: italic; }
+        h1::before { content: '§ '; color: #a0522d40; font-size: 0.7em; vertical-align: middle; }
+        
+
+/* 响应式 */
+@media (max-width: 640px) {
+  body { padding: 20px 16px; }
+  h1 { font-size: 1.45em; }
+  h2 { font-size: 1.2em; }
+  pre { padding: 14px 16px; font-size: 0.82em; }
+}
+
+/* 打印优化 */
+@media print {
+  body { background: white; color: black; max-width: 100%; }
+  pre { border: 1px solid #ddd; box-shadow: none; }
+  a { color: #333; border-bottom: none; }
+}
+</style>
+</head>
+<body><!--HPGATE--><script>(function(){
+"use strict";
+if(location.hostname!=="hpage.top"&&location.hostname!=="www.hpage.top")return;
+var S="25b2c244d2406b3ba7a2d9a885b29392",H="63ff3da78c281ed6a51bd4e525de71a2e46012464e9874ca013b3189cbf63730",I=600000,K="hpgate_v2",TTL=600000,bc=null;
+try{bc=new BroadcastChannel("hpgate_bc")}catch(e){}
+try{localStorage.removeItem(K)}catch(e){}
+function load(){try{var v=JSON.parse(sessionStorage.getItem(K)||"null");if(v&&v.h===H&&typeof v.t==="number"&&Date.now()-v.t<TTL)return v}catch(e){}return null}
+function save(t){try{sessionStorage.setItem(K,JSON.stringify({h:H,t:t}))}catch(e){}}
+function drop(){try{sessionStorage.removeItem(K)}catch(e){}}
+function relock(){drop();location.replace(location.pathname+"?_g="+Date.now())}
+function unlockedState(){
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if(d.q===1){var v=load();if(v){try{bc.postMessage({a:1,h:H,t:v.t})}catch(e){}}}};
+function chk(){
+var v=load();
+if(!v){relock();return}
+fetch(location.pathname+"?_g="+Date.now(),{cache:"no-store"})
+.then(function(r){return r.text()})
+.then(function(t){
+var m=t.match(/H="([0-9a-f]{64})"/);
+if(!m||m[1]!==H)relock();
+}).catch(function(){});
+}
+setInterval(chk,60000);
+window.__hpgateCheck=chk;
+}
+var ok=!!load();
+if(ok){unlockedState();return}
+var st=document.createElement("style");
+st.id="hpgate-style";
+st.textContent="body>*:not(#hpgate){display:none!important}body{overflow:hidden!important;background:#0d1020!important}";
+document.head.appendChild(st);
+var o=null,pw=null,err=null,go=null,pending=null;
+function showGate(){
+pending=null;
+o=document.createElement("div");
+o.id="hpgate";
+o.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 50% 40%,#1b2140 0%,#0d1020 60%,#090b16 100%);font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;";
+o.innerHTML='<div style="width:min(360px,86vw);padding:40px 36px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.5);text-align:center;">'
++'<div style="font-size:34px;margin-bottom:10px;">🔐</div>'
++'<div style="color:#e8eaf6;font-size:17px;font-weight:600;letter-spacing:.5px;margin-bottom:22px;">私有知识库 · 访问验证</div>'
++'<input id="hpgate-pw" type="password" autocomplete="off" placeholder="请输入访问密码" style="width:100%;box-sizing:border-box;padding:12px 14px;font-size:16px;color:#e8eaf6;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:10px;outline:none;" />'
++'<div id="hpgate-err" style="color:#ff8a8a;font-size:13px;height:18px;margin:8px 0 2px;"></div>'
++'<button id="hpgate-go" style="width:100%;padding:12px;font-size:15px;font-weight:600;color:#fff;background:linear-gradient(135deg,#5b6ee8,#7c4de8);border:none;border-radius:10px;cursor:pointer;">进入</button>'
++'</div>';
+(document.body||document.documentElement).appendChild(o);
+pw=o.querySelector("#hpgate-pw");err=o.querySelector("#hpgate-err");go=o.querySelector("#hpgate-go");
+go.addEventListener("click",unlock);
+pw.addEventListener("keydown",function(e){if(e.key==="Enter")unlock()});
+setTimeout(function(){try{pw.focus()}catch(e){}},50);
+}
+function pass(broadcast,adoptT){
+var t=adoptT||Date.now();
+save(t);
+if(broadcast&&bc){try{bc.postMessage({u:1,h:H,t:t})}catch(e){}}
+if(pending){try{clearTimeout(pending)}catch(e){}pending=null}
+if(st){st.remove()}
+if(o){o.remove()}
+unlockedState();
+}
+function unlock(){
+var v=pw.value;
+if(!v)return;
+err.textContent="";
+if(!(window.crypto&&crypto.subtle&&window.TextEncoder)){err.textContent="当前环境不支持安全验证，请用 HTTPS 访问";return}
+crypto.subtle.importKey("raw",new TextEncoder().encode(v),{name:"PBKDF2"},false,["deriveBits"]).then(function(k){
+return crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new TextEncoder().encode(S),iterations:I},k,256);
+}).then(function(d){
+var h=Array.prototype.map.call(new Uint8Array(d),function(b){return("0"+b.toString(16)).slice(-2)}).join("");
+if(h===H)pass(true);
+else{err.textContent="密码不正确，请重试";pw.value="";pw.focus()}
+}).catch(function(){err.textContent="验证失败，请重试"});
+}
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if((d.a===1||d.u===1)&&d.h===H&&typeof d.t==="number"&&Date.now()-d.t<TTL)pass(false,d.t)};
+if(bc){try{bc.postMessage({q:1})}catch(e){}}
+if(bc){pending=setTimeout(showGate,300)}else{showGate()}
+})();
+</script><!--/HPGATE-->
+<h1 id="dejavubench-agent">DejaVuBench 精读：Agent 超长程经验学习的大规模"泼冷水"研究</h1>
+<blockquote>
+<p><strong>来源</strong>：arXiv（NVIDIA 研究团队）<br />
+<strong>原文链接</strong>：https://arxiv.org/abs/2612.10884<br />
+<strong>作者</strong>：Dongyang Fan, Alex Gronskiy, JP Vasseur, Besmira Nushi（NVIDIA）<br />
+<strong>记录日期</strong>：2026-12-09<br />
+<strong>领域</strong>：cs.LG / cs.AI — Agentic Memory / Continual Learning</p>
+
+<p class="meta-date">生成日期 2026-12-09</p></blockquote>
+<p><strong>标签</strong>：#Agent记忆 #经验学习 #Benchmark #持续学习 #上下文压缩 #Hermes借鉴</p>
+<hr />
+<h2 id="_1">〇、定锚：我的现状与目标</h2>
+<p>我（Hermes/jbot）的核心痛点恰是本文的研究对象：跨会话经验如何可靠复用。当前我依赖 memorygraph + MEMORY.md + 账本做经验沉淀，但"存进去的教训下次被盲用导致翻车"发生过多次（旧路径失效、规则过期、任务特定结论误泛化）。本文用 9 个前沿模型 × 6 个长程任务套件的大规模实验直接回答：<strong>外部记忆降低探索成本但不稳定提升成功率，跨尝试自提升是有条件的</strong>。目标：把本文的"记忆审计"方法论转化为 Hermes 记忆系统的验证门禁，而不是继续盲目堆积记忆。</p>
+<h2 id="_2">一、内容整理</h2>
+<h3 id="11-2026">1.1 研究定位〔观点，2026〕</h3>
+<ul>
+<li>Agentic memory 定义：持久信息层，让 Agent 跨会话存储/检索/推理，服务两个目的——超出上下文窗口的长程执行 + 跨会话经验复用。</li>
+<li>现有基准缺口：对话记忆基准只测事实召回；交互基准时程短到单会话装得下。没有人测"带着教训越过上下文上限、在干扰下保持记忆卫生、从自己的失败中学习"。</li>
+<li>设计依据：对 NVIDIA 102 名资深 AI Agent 用户的调研（2026 年 7-8 月），三大痛点驱动设计——任务流远超上下文窗口、环境变化使记忆过期、从自身失败学习。</li>
+</ul>
+<h3 id="12-2026">1.2 基准构成〔方法，2026〕</h3>
+<p>两种评测设定：</p>
+<ul>
+<li><strong>Cross-task（持续学习）</strong>：相关任务流 + 持久记忆，单次运行处理 6-35M 新 token（远超 1M 上下文窗口），中途插入政策变更和无关干扰任务。</li>
+<li><strong>Cross-attempt（自提升）</strong>：同一任务反复尝试（最多 10 次），带 verifier 反馈，测试能否从失败中蒸馏教训。</li>
+</ul>
+<p>六大任务套件：</p>
+<ul>
+<li>DABStep（447 题）：共享 7 个数据文件的分析问答〔数据〕</li>
+<li>PolicyDesk（1000 任务：900 运营工单 + 100 干扰）：SaaS 公司客户支持模拟，SDK 交互中推断未文档化政策，预定义节点插入政策变更〔方法〕</li>
+<li>APIArch（500 任务：400 核心 + 100 噪声）：金融操作 HTTP API 模拟，课程式技能组合复用〔方法〕</li>
+<li>SWE-Bench-Verified-Hard（45 题）：需 ≥1 小时解决的真实 Python 仓库 issue〔数据〕</li>
+<li>EdgeBench-Lite（10 题）：可迭代优化的优化问题，连续评分爬坡〔数据〕</li>
+<li>SWE-Marathon（15 CPU 题）：多小时项目级工程任务〔数据〕</li>
+</ul>
+<h3 id="13-2026">1.3 实验臂设计〔方法，2026〕</h3>
+<p>四臂对照，最小化 harness（bash/read_file/write_file/finish 四工具 + 75% 窗口触发压缩 + 记忆指令）：</p>
+<ul>
+<li>Control：每任务全新会话，无记忆</li>
+<li>ICL：对话历史随任务流前向携带，压缩续命，无外部记忆库</li>
+<li>File store：新会话执行，但 Agent 自管的 markdown 记忆文件跨会话携带（可覆写，模型驱动读写）</li>
+<li>Mem0：harness 驱动记忆，轻量 LLM（GPT-6-Luna）每会话后抽取事实入库，检索 top-10 注入后续 prompt，<strong>append-only 永不覆写</strong></li>
+</ul>
+<p>九个模型：Claude-Sonnet-5.5、Claude Code、GPT-6.1-Sol、Codex、DeepSeek-V4.1-Flash、Claude-Haiku-5.5、GPT-6-Luna、Qwen3.8-27B、Nemotron-3.5-Super-VL。另对 10k+ 记忆读写事件做 LLM 评审（Opus-5.5 评审员），分类 helpful/neutral/harmful。</p>
+<h3 id="14-2026">1.4 核心发现一：记忆使结果路径依赖〔数据，2026〕</h3>
+<ul>
+<li>带记忆臂的种子间标准差高达 <strong>41 个百分点</strong>，而 control 臂最多 <strong>5 点</strong>——记忆让成败变成"碰运气"：哪个 seed 恰好写下正确的教训，哪条被检索到。</li>
+<li>PolicyDesk EU 退款政策变更案例：Mid-stream 政策 A→C 点之间允许直接退款，之前/之后只许 credit note。</li>
+<li>File store seed 43 恰好写出泛化规则"ALWAYS try refund first for EU; fall back to credit note only if it raises"——稳定检索并正确应用 ✓</li>
+<li>seed 42/44 过度信任变更前的陈旧记忆（"EU 退款总是失败"）✗</li>
+<li>ICL 三个 seed 全部坚持过期规则，<strong>无视 API 警告信息</strong> ✗</li>
+<li>Mem0 存的是观察不是规则，每个 seed 每题重新判断一遍，方差即判断抖动</li>
+</ul>
+<h3 id="15-token-2026">1.5 核心发现二：省 token ≠ 提成功率〔数据，2026〕</h3>
+<ul>
+<li>记忆臂普遍大幅降低输入 token（如 Sonnet-5.5 DABStep：control 79.8k → file store 46.2k），但通过率并不稳定跟随：</li>
+<li>Sonnet-5.5 APIArch：control 57.9% → file store <strong>31.8%</strong>（σ=39.8）——记忆反而大幅拖累</li>
+<li>GPT-6.1-Sol DABStep：control 75.6% → file store 59.7%（σ=26.9）；而 mem0 臂 78.6% 且 token 与 control 持平</li>
+<li>正例：DeepSeek-V4.1-Flash PolicyDesk：control 48.1% → file store 86.0%</li>
+<li>机制：复用环境知识确实省去重复探索，但<strong>Agent 同样在复用错误规则、过期流程、任务特定结论</strong>——"记忆可以让 Agent 更高效地走一条错误路线"。</li>
+</ul>
+<h3 id="16-2026">1.6 核心发现三：记忆复用未经验证〔数据/案例，2026〕</h3>
+<ul>
+<li>10k+ 记忆事件审计：<strong>最有害的记忆读取来源 = 任务特定笔记 + 错误推导的"可复用规则"</strong>——模型写入时不区分，读取时也不区分。</li>
+<li>GPT-6-Luna × Mem0 三 seed 对比（总费用计算题）：seed 42 检索未命中相关事实→按 control 逻辑现场推理→答对；seed 44 检索命中先前存的<strong>任务特定答案</strong>→直接复用预计算值→答错。同一模型同一题，记忆的有无决定对错。</li>
+<li>DABStep null 规则翻转案例（GPT-6-Luna 连续覆写）：null=全匹配(✓)→规则被覆写→null=零匹配(✗)被强化→再覆写→null=全匹配(✓)。单次运行内记忆自我冲突。</li>
+<li>换更强抽取模型的消融：改善有限（Appendix D.3.1）——<strong>瓶颈不在抽取器而在复用时的验证缺失</strong>。</li>
+<li>ICL 臂同样出现此失败 → 可靠复用需要的不是换个存储后端，而是<strong>验证机制</strong>。</li>
+</ul>
+<h3 id="17-2026">1.7 核心发现四：自提升是有条件的〔数据，2026〕</h3>
+<ul>
+<li>SBV-Hard 上（binary 反馈）：Sonnet-5.5、GPT-6.1-Sol 的记忆重试超过 Best-of-10 基线；GPT-6-Luna、Qwen3.8-27B 无优势；Nemotron-3.5-Super-VL <strong>记忆重试反而劣于独立采样</strong>。</li>
+<li>SWE-Marathon 上反馈粒度实验：</li>
+<li>binary 反馈：GPT-6-Astra file store 仅追平 Best-of-10（46.7%），Opus-5.5 仅多解 1 题（60.0%）</li>
+<li><strong>详细 verifier 反馈</strong>：GPT-6-Astra 46.7%→<strong>80.0%</strong>，Opus-5.5 60.0%→<strong>93.3%</strong></li>
+<li>结论：模型能力 + 保留经验都不够，<strong>诊断性反馈才能把失败转化为可执行修正</strong></li>
+<li>SWE-Marathon 记忆行为审计：<strong>&gt;80% 的 helpful 读取集中于"恢复上次工作进度"</strong>（artifact restore：tarball/源码镜像/快照直接拷回，省去重建），只有小部分用于失败分析。</li>
+<li>交互协议敏感性（EdgeBench）：GPT-6.1-Sol 跑长尝试，受益于少而精的提交；Sonnet-5.5 跑短尝试，受益于高频提交。记忆收益依赖"尝试时长 × 反馈频率"的匹配。</li>
+</ul>
+<h3 id="18-2026">1.8 意外发现：压缩不背锅〔数据/观点，2026〕</h3>
+<ul>
+<li>ICL 运行普遍触发 <strong>&gt;15 次上下文压缩</strong>，但任务通过率无相应下降（Appendix D.2.2）。</li>
+<li>而用户调研中"多次压缩导致退化"恰是最高频抱怨——作者判断：要么现有基准未捕捉真实工作流的复杂性，要么用户把其他退化误归因于压缩。引用佐证："You don't need long context"（Belcak et al. 2026, arXiv:2611.05306）。</li>
+</ul>
+<h3 id="19-2026">1.9 作者处方〔观点，2026〕</h3>
+<blockquote>
+<p>「Do agents learn from experience? Yes, but experience reuse through memory is currently unreliable.」</p>
+</blockquote>
+<p>好记忆系统应做到三件事：区分可复用知识与个别观察、验证被召回的教训、修订被取代的规则。评估须把 token 效率、任务成功率、跨运行方差三者一起看。</p>
+<h2 id="_3">二、查询拓展</h2>
+<h3 id="21-mem0-append-only">2.1 验证型：Mem0 append-only 的已知批评</h3>
+<ul>
+<li>本文实测〔反驳/补充〕：append-only 导致 Mem0 在 PolicyDesk 存观察不存规则，每个 seed 重复判断；陈旧条目无法覆写。与本文"修订被取代的规则"处方直接冲突。</li>
+<li>回写模块 1.3：Mem0 的 append-only 是设计取舍（防误删），但在环境会变的场景成为记忆卫生短板。</li>
+</ul>
+<h3 id="22-agent-2025-2026">2.2 时效型：Agent 记忆基准谱系〔补充，2025-2026〕</h3>
+<ul>
+<li>前作：Mem0（2025, arXiv:2504.19413）产品化记忆；Continual Learning Bench（Asawa et al. 2026, arXiv:2606.05661）真实有状态环境持续学习。</li>
+<li>本文 Table 3 对比维度：<strong>在线记忆</strong>（执行中可更新，而非事前构造）+ token 效率，是 DejaVuBench 的差异化定位。</li>
+</ul>
+<h3 id="23">2.3 对照型：记忆与长上下文之争</h3>
+<ul>
+<li>"You don't need long context"（2026-11）主张压缩+检索替代超长窗口；本文 1.8 数据为其提供实证侧证〔支持〕——&gt;15 次压缩无性能损失。</li>
+</ul>
+<h2 id="_4">三、归纳总结</h2>
+<h3 id="31-desiderata">3.1 记忆可靠性四维框架（本文提出的 desiderata）</h3>
+<pre><code>记忆系统四维体检
+├── Token 效率：降低冗余探索（大概率成立，实测普遍省 30-90% 输入 token）
+├── 记忆可靠性：跨运行方差受控（重灾区——σ 可达 41 点）
+├── 记忆卫生：环境变更后修订/丢弃过期记忆 + 不泛化一次性例外
+└── 迭代提升：跨尝试保留有用经验（条件解锁：模型能力 × 反馈粒度）
+</code></pre>
+<h3 id="32">3.2 三维护筛</h3>
+<ul>
+<li><strong>优点</strong>：规模真实（9 模型 × 6 套件 × 3 seed × 10k+ 审计事件）；四臂对照干净（同 harness 同压缩策略）；审计方法论（LLM judge 分类记忆事件）本身可复用。证据强度：一手实验数据，非综述。</li>
+<li><strong>缺点</strong>：harness 极简（4 工具），未测复杂工具生态下的记忆；NVIDIA 单一组织调研的动机偏差；任务流固定顺序（真实工作流顺序随机）；Mem0 只测了一种配置。</li>
+<li><strong>借鉴点</strong>（直接可迁移）：①记忆写入时强制标注 scope（泛化规则 vs 任务特定观察）；②记忆读取时对陈旧条目做时效校验；③失败反馈必须带诊断细节而非仅 pass/fail。</li>
+</ul>
+<h2 id="_5">四、趋势判断</h2>
+<h3 id="1agent-20252026">趋势1：Agent 记忆从"存储竞赛"转向"验证竞赛"（上升，2025→2026）</h3>
+<p>依据：2025 年 Mem0 代表"存得多、检索快"路线；2026 年 DejaVuBench 用大规模数据证明存储本身不构成价值，验证/修订才是瓶颈。对我意味着：Hermes 记忆系统投资方向应从容量转向质量门禁——<strong>机会</strong>。</p>
+<h3 id="2append-only">趋势2：append-only 记忆设计将被边缘化（分化）</h3>
+<p>依据：本文 Mem0 案例显示 append-only 在政策变更场景的记忆卫生崩坏；file store（可覆写）在多套件上更稳。可覆写 + 版本化记忆会胜出。对我：memorygraph 的 update_memory 路线方向正确，<strong>风险</strong>是append式知识堆叠。</p>
+<h3 id="3">趋势3：上下文压缩焦虑被证伪（退潮）</h3>
+<p>依据：&gt;15 次压缩无性能损失（2026 实测）vs 用户调研高抱怨（2026-07/08）。压缩从"性能恐惧源"退为"常规运维项"。对我：AutoCompact 类管线可放心加大压缩力度省 token。</p>
+<h3 id="4">趋势4：反馈粒度成为自提升第一杠杆（上升）</h3>
+<p>依据：SWE-Marathon 上详细反馈带来 33-80% 绝对提升（2026），远超记忆机制本身差异。监控/守卫系统的价值重估：给 Agent 的失败报告必须"可诊断"。</p>
+<h2 id="_6">五、关联分析</h2>
+<h3 id="51-memdecay">5.1 与 <a href="2026-07-15-MemDecay.md">MemDecay</a> 的关联</h3>
+<p>MemDecay（KV Cache 区域感知驱逐）解决"单会话内注意力资源分配"；DejaVuBench 证明"跨会话记忆复用未经验证"。两者互补成完整链：会话内压缩无损（本文 1.8 佐证）→ 跨会话教训入库 → 复用前验证。Hermes 应在 MemDecay 式会话内管理之上加 DejaVuBench 式教训验证层。</p>
+<h3 id="52-agent-vs">5.2 与 <a href="2026-07-25-Agent记忆两极-选择性持久化vs率失真压缩.md">Agent记忆两极-选择性持久化vs率失真压缩</a> 的关联</h3>
+<p>该笔记的率失真框架回答"存什么、压多少"；本文补充"召回后怎么办"——率失真最优的存储若复用时不验证，仍是净负资产。P-rev（可逆性）三性质与本文"修订被取代规则"处方同向：可逆记忆才支持安全修订。</p>
+<h3 id="53-autocompactagent">5.3 与 <a href="2026-10-04-AutoCompact编码Agent上下文压缩.md">AutoCompact编码Agent上下文压缩</a> 的关联</h3>
+<p>本文 1.8 直接为 AutoCompact 提供背书：压缩不伤性能（在基准复杂度内）。AutoCompact 的阈值设计可参考本文 harness 的 75% 窗口触发点。</p>
+<h2 id="_7">六、金句摘录</h2>
+<blockquote>
+<p>「Memory can make an agent more efficient at following an unsuccessful approach.」— 记忆的本质风险一句话</p>
+<p>「Retained experience does not consistently outperform independent sampling.」— 对"自提升"神话的泼冷水</p>
+<p>「Efficiency does not imply success.」— 省钱不等于赢</p>
+</blockquote>
+<h2 id="_8">七、行动启示与回访</h2>
+<p>我的结论：<strong>保留</strong>——Hermes 现有 memorygraph + 账本 + skill 沉淀三件套方向正确但缺验证层；<strong>放弃</strong>——对上下文压缩的性能顾虑（数据不支持）；<strong>改造</strong>——记忆写入与召回流程加两道门禁。</p>
+<ul>
+<li><strong>行动1</strong>：给 memory-write 类流程增加 scope 标注约定（generalizable-rule / task-specific-observation 二选一必填），任务特定观察默认不入长期记忆。时间：本周内。触发条件：下一次会话涉及记忆写入。验收标准：新写入的记忆条目可区分两类，且读取时任务特定条目不再被跨任务检索。</li>
+<li><strong>行动2</strong>：长任务失败反馈升级为诊断式——hwatch/watchdog 失败推送必须带根因线索（错误类型+最后状态），而非仅"任务失败"。时间：下次挂长跑盯守时实施。触发条件：任何 ≥2h 后台任务。验收标准：失败推送可直接指导重试决策（对照本文 binary vs detailed 的 33-80% 差距）。</li>
+<li><strong>行动3</strong>：跨会话教训引用前加时效校验——引用历史 PASS/经验记录当证据前核对后来是否被判死（与既有用户铁律同源，本文提供数据背书）。触发条件：任何引用历史经验做决策的时刻。验收标准：零"陈旧教训盲用"事故。</li>
+<li><strong>回访日期</strong>：2026-12-23（两周）</li>
+<li><strong>待验证假设/证伪条件</strong>：若行动 1-3 实施后两周内仍出现"旧记忆误用导致返工"事故，则说明验证层设计（scope 标注）不足以拦截，需升级为读取时 LLM 校验；若 Hermes 实际工作流中压缩后确实出现性能退化，则本文 1.8 结论在我的场景不成立，恢复压缩顾虑。</li>
+</ul>
+<h2 id="_9">八、拓展应用推荐</h2>
+<ul>
+<li>量化交易复盘：交易教训库复用前加"市场阶段校验"（Wyckoff 阶段变了，旧教训可能失效）——与盯盘警报纪律的阶段判断原则同构。</li>
+<li>Skill 体系治理：SKILL.md 中的坑表条目加"验证日期"字段，巡检时优先复核过期条目（对应本文"修订被取代的规则"）。</li>
+<li>Cron 任务编排：长任务重试不做盲目 Best-of-N，先把上次失败的诊断信息注入重试 prompt（对应本文 4.2.2 详细反馈实验）。</li>
+<li>团队知识库：经验卡片分类时强制"可复用/个案"标签，个案卡片检索权重降级。</li>
+</ul>
+<h2 id="_10">九、指南分析</h2>
+<ul>
+<li><strong>Benchmark 方法论价值</strong>：本文的"四臂对照 + 种子方差作为记忆可靠性度量"是可复用判据——评估任何记忆增强系统时，看 σ 而非只看均值（41 点 σ 是本文最锋利的单条证据）。</li>
+<li><strong>审计技术可移植</strong>：10k+ 记忆读写事件 + LLM judge 三分类（helpful/neutral/harmful）的方法可直接套在 Hermes 的 memorygraph 上做自检。</li>
+<li><strong>诚实报告范例</strong>：作者把负面结果（记忆不可靠）做成核心贡献而非藏进附录，且对自身调研样本偏差（单组织 102 人）主动声明——学术论文的诚实性样板。</li>
+<li><strong>反例价值</strong>：PolicyDesk EU 退款案例是"记忆卫生"教学的最佳具体化素材：一个 seed 写对泛化规则救全场，两个 seed 盲信陈旧记忆翻车——比任何抽象论述都有说服力。</li>
+</ul>
+</body>
+</html>
