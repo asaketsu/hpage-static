@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>人形机器人跌倒恢复与抗扰控制-先学会摔才能站稳</title>
+
+<meta property="og:title" content="人形机器人跌倒恢复与抗扰控制-先学会摔才能站稳" />
+<meta property="og:type" content="article" />
+<meta property="og:description" content="笔记 | tech-blue" />
+<meta property="og:image" content="https://hpage.top/covers/tech-blue.png" />
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+SC:wght@400..700&family=Noto+Serif+SC:wght@400..700&family=Space+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=DM+Sans:wght@400..700&family=Outfit:wght@400..700&family=Nunito:wght@400..700&family=Merriweather:wght@400..700&family=Playfair+Display:wght@400..700&family=Source+Sans+3:wght@400..700&family=Source+Serif+4:ital,wght@0,400..700;1,400..700&family=Fira+Code:wght@400..600&display=swap');
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Inter', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  line-height: 1.85;
+  font-weight: 450;
+  color: #1e293b;
+  background: #f0f4ff;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.75em;
+  font-weight: 700;
+  color: #1e1b4b;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0.6em;
+}
+
+/* ═══ 标题正式化（2026-08-19）：衬线字体+紧凑字距+适度收紧行高 ═══ */
+h1 {
+  font-family: 'Noto Serif SC', 'Source Serif 4', Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  font-size: 1.6em;
+}
+
+/* ═══ tag 行（2026-08-19）：原首行 #tag 被误解析为 h1，现降级为小号 chips ═══ */
+.tag-line {
+  font-size: 0.78em;
+  line-height: 2.1;
+  margin: 0 0 0.8em 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 10px;
+  background: #f1f0ff;
+  color: #7c3aed;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  font-size: 0.92em;
+  line-height: 1.7;
+  border: 1px solid #7c3aed30;
+}
+
+/* ═══ 生成日期徽标（2026-08-19）：tag 行下方 ═══ */
+.note-date {
+  font-size: 0.75em;
+  color: #1e293b88;
+  margin: -0.4em 0 1.2em 0;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.02em;
+}
+
+h2 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.35em;
+  font-weight: 600;
+  color: #1e1b4b;
+  margin-top: 1.8em;
+  margin-bottom: 0.5em;
+  border-bottom: 1px solid #e0e7ff;
+  padding-bottom: 6px;
+}
+
+h3 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.12em;
+  font-weight: 600;
+  color: #1e1b4bcc;
+  margin-top: 1.4em;
+}
+
+h4 {
+  font-size: 1em;
+  font-weight: 600;
+  color: #1e1b4baa;
+}
+
+a {
+  color: #6d28d9;
+  text-decoration: none;
+  border-bottom: 1px solid #6d28d930;
+  transition: border-color 0.2s;
+}
+
+a:hover {
+  border-bottom-color: #6d28d9;
+}
+
+code {
+  background: #f1f0ff;
+  color: #7c3aed;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+}
+
+pre {
+  background: #1e1b4b;
+  color: #e0e7ff;
+  border: none;
+  padding: 20px 24px;
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.6;
+  font-size: 0.88em;
+  margin: 1.2em 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+blockquote {
+  border-left: 4px solid #7c3aed;
+  margin: 1.2em 0;
+  padding: 12px 20px;
+  color: #1e293bcc;
+  background: #ede9fe;
+  border-radius: 0 6px 6px 0;
+}
+
+/* ═══ 首块引用=元信息块：字号0.75em对齐日期徽标，日期并入末行（2026-08-20）═══ */
+body > blockquote:first-of-type {
+  font-size: 0.75em;
+  font-style: normal;
+  line-height: 1.7;
+  padding: 8px 16px;
+  margin: 0.6em 0 1.2em 0;
+  opacity: 0.92;
+}
+body > blockquote:first-of-type p { margin: 0.15em 0; }
+body > blockquote:first-of-type .meta-date {
+  font-size: 1em;
+  color: #1e293b88;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  letter-spacing: 0.02em;
+  margin: 0.5em 0 0 0;
+}
+
+/* ═══ 有序列表：点缀色序号（Punk微排风）— 数字徽章替代默认数字 ═══ */
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: 2em;
+  margin-bottom: 0.4em;
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #7c3aed;
+  background: #7c3aed18;
+  border-radius: 999px;
+}
+
+/* ═══ checkbox 任务清单：方框可视化（配合 md2html_batch 的 [ ]→checkbox 转换） ═══ */
+input[type="checkbox"] {
+  accent-color: #7c3aed;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.45em;
+  flex-shrink: 0;
+}
+li:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  padding-left: 0;
+  margin-left: 0;
+}
+li:has(> input[type="checkbox"]) input {
+  margin-top: 0.42em;
+}
+
+/* ═══ 图片叙事：图片属于文章叙事的一部分，配呼吸空间 ═══ */
+img {
+  display: block;
+  margin: 1.5em auto;
+  max-width: 100%;
+  border-radius: 8px;
+}
+figure {
+  margin: 1.6em 0;
+}
+
+/* ═══ 代码块 macOS 窗口（Punk微排风）：主题色底 + 红黄绿三点 ═══ */
+pre {
+  position: relative;
+  padding-top: 30px;
+  border-radius: 10px;
+}
+pre::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: 20px 0 0 #febc2e, 40px 0 0 #28c840;
+}
+
+/* ═══ 删除线：失效内容标记（Punk微排） ═══ */
+del {
+  color: #1e293b88;
+  text-decoration-color: #7c3aedaa;
+}
+
+/* ═══ 列表悬挂缩进（修复长文本换行顶格）：适配移动端 + Punk微排序号风 ═══ */
+ul, ol {
+  padding-left: max(1em, min(1.5em, calc((100vw - 320px) * 0.05)));
+}
+li {
+  padding-right: 0.5em;
+  line-height: 1.65;
+}
+li > ul, li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0.3em;
+}
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0 !important;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: max(1.6em, calc((100vw - 320px) * 0.1));
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: clamp(0.7em, 2.5vw, 0.78em);
+  font-weight: 600;
+  color: #7c3aed;
+  background: #7c3aed18;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* ═══ table：样式化（2026-08-14 修复——曾误设 display:none 导致所有笔记表格隐形） ═══ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.4em 0;
+  font-size: 0.92em;
+  line-height: 1.55;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #e0e7ff;
+  border-radius: 6px;
+  font-feature-settings: 'tnum' 1, 'liga' 0;
+}
+th, td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid #e0e7ff;
+  display: table-cell;
+}
+th {
+  background: #ede9fe;
+  font-weight: 600;
+  color: #7c3aed;
+  border-bottom: 2px solid #7c3aed;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #ede9fe80; }
+
+img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 8px 0;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: #e0e7ff;
+  margin: 2.5em 0;
+}
+
+ul, ol {
+  padding-left: 1.6em;
+}
+
+li { margin-bottom: 4px; }
+
+strong { color: #1e1b4b; }
+
+
+
+/* 响应式 */
+@media (max-width: 640px) {
+  body { padding: 20px 16px; }
+  h1 { font-size: 1.45em; }
+  h2 { font-size: 1.2em; }
+  pre { padding: 14px 16px; font-size: 0.82em; }
+}
+
+/* 打印优化 */
+@media print {
+  body { background: white; color: black; max-width: 100%; }
+  pre { border: 1px solid #ddd; box-shadow: none; }
+  a { color: #333; border-bottom: none; }
+}
+</style>
+</head>
+<body><!--HPGATE--><script>(function(){
+"use strict";
+if(location.hostname!=="hpage.top"&&location.hostname!=="www.hpage.top")return;
+var S="25b2c244d2406b3ba7a2d9a885b29392",H="63ff3da78c281ed6a51bd4e525de71a2e46012464e9874ca013b3189cbf63730",I=600000,K="hpgate_v2",TTL=600000,bc=null;
+try{bc=new BroadcastChannel("hpgate_bc")}catch(e){}
+try{localStorage.removeItem(K)}catch(e){}
+function load(){try{var v=JSON.parse(sessionStorage.getItem(K)||"null");if(v&&v.h===H&&typeof v.t==="number"&&Date.now()-v.t<TTL)return v}catch(e){}return null}
+function save(t){try{sessionStorage.setItem(K,JSON.stringify({h:H,t:t}))}catch(e){}}
+function drop(){try{sessionStorage.removeItem(K)}catch(e){}}
+function relock(){drop();location.replace(location.pathname+"?_g="+Date.now())}
+function unlockedState(){
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if(d.q===1){var v=load();if(v){try{bc.postMessage({a:1,h:H,t:v.t})}catch(e){}}}};
+function chk(){
+var v=load();
+if(!v){relock();return}
+fetch(location.pathname+"?_g="+Date.now(),{cache:"no-store"})
+.then(function(r){return r.text()})
+.then(function(t){
+var m=t.match(/H="([0-9a-f]{64})"/);
+if(!m||m[1]!==H)relock();
+}).catch(function(){});
+}
+setInterval(chk,60000);
+window.__hpgateCheck=chk;
+}
+var ok=!!load();
+if(ok){unlockedState();return}
+var st=document.createElement("style");
+st.id="hpgate-style";
+st.textContent="body>*:not(#hpgate){display:none!important}body{overflow:hidden!important;background:#0d1020!important}";
+document.head.appendChild(st);
+var o=null,pw=null,err=null,go=null,pending=null;
+function showGate(){
+pending=null;
+o=document.createElement("div");
+o.id="hpgate";
+o.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 50% 40%,#1b2140 0%,#0d1020 60%,#090b16 100%);font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;";
+o.innerHTML='<div style="width:min(360px,86vw);padding:40px 36px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.5);text-align:center;">'
++'<div style="font-size:34px;margin-bottom:10px;">🔐</div>'
++'<div style="color:#e8eaf6;font-size:17px;font-weight:600;letter-spacing:.5px;margin-bottom:22px;">私有知识库 · 访问验证</div>'
++'<input id="hpgate-pw" type="password" autocomplete="off" placeholder="请输入访问密码" style="width:100%;box-sizing:border-box;padding:12px 14px;font-size:16px;color:#e8eaf6;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:10px;outline:none;" />'
++'<div id="hpgate-err" style="color:#ff8a8a;font-size:13px;height:18px;margin:8px 0 2px;"></div>'
++'<button id="hpgate-go" style="width:100%;padding:12px;font-size:15px;font-weight:600;color:#fff;background:linear-gradient(135deg,#5b6ee8,#7c4de8);border:none;border-radius:10px;cursor:pointer;">进入</button>'
++'</div>';
+(document.body||document.documentElement).appendChild(o);
+pw=o.querySelector("#hpgate-pw");err=o.querySelector("#hpgate-err");go=o.querySelector("#hpgate-go");
+go.addEventListener("click",unlock);
+pw.addEventListener("keydown",function(e){if(e.key==="Enter")unlock()});
+setTimeout(function(){try{pw.focus()}catch(e){}},50);
+}
+function pass(broadcast,adoptT){
+var t=adoptT||Date.now();
+save(t);
+if(broadcast&&bc){try{bc.postMessage({u:1,h:H,t:t})}catch(e){}}
+if(pending){try{clearTimeout(pending)}catch(e){}pending=null}
+if(st){st.remove()}
+if(o){o.remove()}
+unlockedState();
+}
+function unlock(){
+var v=pw.value;
+if(!v)return;
+err.textContent="";
+if(!(window.crypto&&crypto.subtle&&window.TextEncoder)){err.textContent="当前环境不支持安全验证，请用 HTTPS 访问";return}
+crypto.subtle.importKey("raw",new TextEncoder().encode(v),{name:"PBKDF2"},false,["deriveBits"]).then(function(k){
+return crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new TextEncoder().encode(S),iterations:I},k,256);
+}).then(function(d){
+var h=Array.prototype.map.call(new Uint8Array(d),function(b){return("0"+b.toString(16)).slice(-2)}).join("");
+if(h===H)pass(true);
+else{err.textContent="密码不正确，请重试";pw.value="";pw.focus()}
+}).catch(function(){err.textContent="验证失败，请重试"});
+}
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if((d.a===1||d.u===1)&&d.h===H&&typeof d.t==="number"&&Date.now()-d.t<TTL)pass(false,d.t)};
+if(bc){try{bc.postMessage({q:1})}catch(e){}}
+if(bc){pending=setTimeout(showGate,300)}else{showGate()}
+})();
+</script><!--/HPGATE-->
+<h1 id="_1">人形机器人跌倒恢复与抗扰控制：先学会摔，才能站稳</h1>
+<blockquote>
+<p>探索日期 2026-12-08 | 兴趣等级 L3（机器人·固定核心词，子主题级零覆盖） | 来源数量 6 篇（arXiv 2611.38538 / ResSafe 2026-09 / Learning Getting-Up Policies / 度数科技摔倒保护 / TechniaHQ 证据分级 / Related papers 谱系）| 前序笔记 互补角度：<code>explore/2026-11-28-机器人-灵巧手触觉传感与视触觉融合.md</code>（那篇管手，本篇管腿——失衡管理与跌倒全生命周期）</p>
+
+<p class="meta-date">生成日期 2026-12-08</p></blockquote>
+<h2 id="_2">摘要</h2>
+<p>人形机器人抗扰能力正在从"练出更稳的步态"转向"跌倒全生命周期工程化"：扰动前（hold/brace）→ 扰动中（ankle→hip→stepping 三层释放）→ 越界后（受控触地保护）→ 跌倒后（自主起身）。2026 年的最新进展集中在两个此前被忽视的断层：①<strong>信息预算</strong>——无力传感器时"hold 还是 step"的决策能容忍多少延迟与噪声是可测量的物理量；②<strong>跌倒测试标准化</strong>——量产门槛把"摔了会怎样"从演示视频变成可复现的检测项。核心结论：摔倒保护不是附属功能，而是部署前置能力；且平衡恢复、跌倒保护、自主起身是三种独立能力，必须分开验收。</p>
+<h2 id="5">核心发现（5 个）</h2>
+<ol>
+<li><strong>"先撑住再迈步"（hold-before-step）有了定量的信息预算——arXiv 2611.38538（2026-11）首次把"决策可用信息"变成工程参数</strong>。在仿真 Unitree G1 上喂给固定 hold-or-step 控制器带延迟/污染的真实推力：可撑住推力的初始流失速率约 <strong>3.7% / 10ms</strong>（倒立摆速率），执行延迟消耗同一预算；推力时间尺度上 20N 的误差不可容忍，但 30N 的慢变误差可以。落点很硬：<strong>扰动估计的优劣必须用"它保住了多少可恢复推力"来评判</strong>，而不是估计本身的 MSE。</li>
+<li><strong>真机验证给出了可对标数字</strong>：G1 上基于 floating-base 模型 + IMU + 关节加速度的估计器跟随测力计延迟 <strong>29ms</strong>（对比动量观测器 57ms）；hold 层开启后 12 组侧向推力中位保持 <strong>69N</strong>，关闭后无一组撑住。代价收益：对比纯 stepping 基线，<strong>步数 -49%、基座位移 -96%</strong>——原地保位对任务连续性的价值被首次量化。</li>
+<li><strong>跌倒被拆成可管理的五阶段流水线</strong>：失衡检测 → 跌倒意图判定 → 受控降级 → 触地缓冲 → 事后安全状态。关键工程难点不是任何一个动作，而是<strong>两类事件的判定阈值</strong>：可恢复扰动（保护让位于恢复，早触发反而打断救步）vs 已越界跌倒（主动放弃站立目标，代价函数切到"最小化头部冲击能量"）。阈值设计本质是<strong>安全性与可用性（误触发率）的权衡</strong>，须按场景分级配置。</li>
+<li><strong>感知层的先验发生了翻转：接触状态突变比姿态角更早</strong>。踩空、打滑等足底接触突变信号领先于姿态偏差——只盯 IMU 姿态角的跌倒检测天然滞后。这与"姿态红线提前介入而非事后判倒"的工程哲学完全一致：<strong>越线的判据要找领先量，不找滞后量</strong>。</li>
+<li><strong>自主起身是独立学科，且验证鸿沟已被产业侧承接</strong>。UIUC/SFU 的 Learning Getting-Up Policies（两阶段课程：先放开平滑/力矩约束发现起身轨迹，再细化成可部署的平滑慢动作）让 G1 在湿滑草地/雪地等可变形地形上从仰卧/俯卧起身；DRC 历史数据（46 次试验 26 次跌倒、25 次需人工救援）说明这事的基础地位。2026 产业信号：跌倒测试系统（碰撞姿态参数化/冲击数据化/恢复策略量化）成为量产检测的卡脖子环节，认证体系正把"跌倒防护/异常姿态恢复"纳入可靠性测试项。</li>
+</ol>
+<h2 id="_3">关键概念</h2>
+<p><strong>能力三分解（验收即分项）</strong>——TechniaHQ 对 2026-09 ResSafe 论文的证据分级给出了纪律：</p>
+<pre><code>能力          定义                      失败后果            验收方式
+──────────────────────────────────────────────────────────────
+平衡恢复      扰动内不倒                任务中断            分级推力谱
+跌倒保护      越界后伤害最小化          设备损毁/伤人       受控跌落试验
+自主起身      倒地后恢复任务位姿        人工救援            多地形多初始姿态
+</code></pre>
+<p>ResSafe（残余学习校正层，G1 硬件实测）论文自己声明<strong>不提供硬安全保证</strong>——学习方法给出"统计上更稳"，给不出"保证不倒"。演示视频是第三类证据：推力大小/方向/地面/失败率通常不公开，不可作为能力依据。</p>
+<p><strong>三层响应与信息条件</strong>（经典框架的 2026 修正）：</p>
+<ul>
+<li>ankle/hip 策略：对<strong>可恢复扰动集</strong>内的推力有效，该集合有物理上限（2024 Humanoids 结论在 2026 被进一步收窄——无力传感器时上限还被估计延迟再削一刀）；</li>
+<li>stepping：动态落脚点选择，是越过上限后的唯一恢复通道；hold 层的价值在于<strong>把 stepping 留作最后的预算</strong>（每一步都是对任务 stance 的破坏）；</li>
+<li>判决的信息来源谱系：测力计（金标准但贵）→ floating-base 模型 + IMU + 关节加速度（2611.38538 主推，29ms）→ 动量观测器（57ms，无模型但慢）。</li>
+</ul>
+<p><strong>起身问题的三个反直觉难点</strong>（相比常规 loco-motion RL）：接触模式复杂（碰撞几何必须建模准）、奖励稀疏、且"轨迹发现"与"可部署"是冲突目标——所以两阶段课程不是风格选择而是必然。</p>
+<h2 id="skill">与现有工作的关联（Skill/笔记改进建议）</h2>
+<ul>
+<li><strong>P0 → 双足真机守卫体系对照</strong>：现有 duck 守卫（tilt&gt;45° 持续 0.25s 判倒、姿态 ±12° 红线提前介入、VIB 余量救步 flips≥15）在跌倒全生命周期里覆盖了"失衡检测"和部分"受控降级"，但缺<strong>接触突变领先信号</strong>（足底/关节负载突变检测）与<strong>越界后的最小伤害代价函数</strong>。判倒阈值滞后量（45°/0.25s）可对照"接触突变先于姿态角"做一次领先量审计。</li>
+<li><strong>P1 → push recovery 分层验证的量化锚点</strong>：1009 讨论过"策略输出通道被位置环压缩后的有效带宽"决定物理上限——2611.38538 补上了另一半：<strong>上限还取决于扰动信息的延迟预算（~3.7%/10ms）</strong>。任何"策略能扛多大推"的验收，应同时报信息通路延迟，否则数字不可比。</li>
+<li><strong>P2 → RL 真机验收门禁的"能力分项"纪律</strong>：真机验收不看存活时长而看行为级对比（用户已定调），本篇补充分项验收表——恢复/保护/起身三项分开出报告，混在一条曲线里的"稳定性提升"声明一律存疑。</li>
+<li><strong>P2 → 笔记补链</strong>：<code>2026-10-13-走路用RL干活用Transformer</code>、<code>2026-07-18-轮腿机器人平衡控制</code>（Stribeck 摩擦前馈）与本篇构成"抗扰三篇"——行走生成 / 平衡维持 / 跌倒管理。</li>
+</ul>
+<h2 id="actionable-insights">Actionable Insights</h2>
+<ol>
+<li><strong>判倒信号加一路接触领先量</strong>：在姿态角判据之外，把足底接触状态突变（打滑/踩空/负载骤降）作为预触发信号——领先量换来的是干预窗口，不是更严的阈值。</li>
+<li><strong>任何扰动估计先问延迟再问精度</strong>：29ms vs 57ms 的差距直接改写可撑推力中位数——选估计器时延迟预算优先于估计方差（预算速率 3.7%/10ms 意味着 30ms 延迟 ≈ 11% 推力预算蒸发）。</li>
+<li><strong>保护动作库 + 分级阈值配置</strong>：不追求单一最优阈值；按场景（有护栏实验/开阔场地/载人临近）配置激进度，把误触发率当作显式调参项。</li>
+<li><strong>跌倒数据回流</strong>：每次非计划跌倒记录（姿态序列/触发信号/损伤结果）必须进台账——事故记录机制是策略迭代的原料，DRC 的 25/26 人工救援率就是没有这条回流管线的历史代价。</li>
+</ol>
+<h2 id="_4">关键风险与盲点</h2>
+<ul>
+<li><strong>仿真结论的接触保真度</strong>：起身/触地类任务的接触模型与摩擦参数在仿真中难以完全还原，仿真覆盖大量扰动组合 ≠ 真机可复现；可行路径是分层验证（仿真→保护架受控跌落→真实地面）【方法论共识，中等证据强度】。</li>
+<li><strong>hold 策略的适用边界</strong>：2611.38538 的结论建立在"原地保位有任务价值"的前提上；行走中的推力扰动仍以 stepping 为主，把 hold 数字外推到行走场景是误读【论文范围声明】。</li>
+<li><strong>演示证据不可采信</strong>：厂商动态演示的推力大小/失败率通常未公开；"能爬起来"也不等于临近人员安全（长期反复跌倒的损伤累积几乎无人报告）【社区复现+证据分级】。</li>
+<li><strong>测试标准化尚在早期</strong>：跌倒测试的地面/姿态归一化刚起步，跨厂数据目前不可比【产业分析，低证据强度】。</li>
+</ul>
+<h2 id="_5">一页速查</h2>
+<blockquote>
+<p><strong>跌倒全生命周期 = 检测（接触突变领先于姿态角）→ 判决（可恢复 vs 已越界，阈值=安全×可用性权衡）→ 恢复（ankle/hip→stepping，hold-first 省 49% 步数）→ 保护（代价函数切最小伤害）→ 起身（独立学科，两阶段课程 RL）</strong>。<br />
+三个硬数字：推力预算流失 ~3.7%/10ms；估计延迟 29ms（模型法）vs 57ms（动量观测器）；G1 侧向保持中位 69N。纪律：恢复/保护/起身分开验收；演示视频不算证据；每次跌倒必须回流台账。</p>
+</blockquote>
+<h2 id="_6">待深入</h2>
+<ul>
+<li>ResSafe 残余学习层的具体结构（2026-09 论文未在本次提取全文，仅获结论级信息）。</li>
+<li>ROOF（头顶约束下的起身，2026-11）——头顶受限场景（桌下/货架）是部署真痛点。</li>
+<li>Capture Point 的 proprioceptive 化（2026-10 "A Change of Frame Makes the Capture Point Proprioceptive"）——与 FSR 依赖解除路线呼应。</li>
+</ul>
+<h2 id="_7">来源列表</h2>
+<ol>
+<li>Hold Before You Step: The Information Requirement of In-Place Push Recovery on Force-Sensorless Humanoids — arXiv 2611.38538（2026-11，仿真+真机 G1）</li>
+<li>人形机器人摔倒保护：先学会摔，才能放心走 — 度数科技（2026-12 仍在更，三层架构方法论）</li>
+<li>Learning Getting-Up Policies for Real-World Humanoid Robots — UIUC/SFU（知乎解读，2025-02 基础工作）</li>
+<li>Humanoid Fall Recovery, Push Recovery and Self-Righting — TechniaHQ（2026-09-26 复核，证据分级 + ResSafe 结论转述）</li>
+<li>Humanoid push recovery using sensory reweighting — Robotics and Autonomous Systems（ankle/hip/stepping 三层经典框架）</li>
+<li>alphaXiv 相关论文谱系（StableMimic / ROOF / Bracing for Impact / Capture Point proprioceptive 化，2026-03~11）</li>
+</ol>
+</body>
+</html>
