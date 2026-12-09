@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KIRI-Engine三维重建软件逆向研究</title>
+
+<meta property="og:title" content="KIRI-Engine三维重建软件逆向研究" />
+<meta property="og:type" content="article" />
+<meta property="og:description" content="笔记 | academic" />
+<meta property="og:image" content="https://hpage.top/covers/2026-12-09-KIRI-Engine%E4%B8%89%E7%BB%B4%E9%87%8D%E5%BB%BA%E8%BD%AF%E4%BB%B6%E9%80%86%E5%90%91%E7%A0%94%E7%A9%B6.png" />
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+SC:wght@400..700&family=Noto+Serif+SC:wght@400..700&family=Space+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=DM+Sans:wght@400..700&family=Outfit:wght@400..700&family=Nunito:wght@400..700&family=Merriweather:wght@400..700&family=Playfair+Display:wght@400..700&family=Source+Sans+3:wght@400..700&family=Source+Serif+4:ital,wght@0,400..700;1,400..700&family=Fira+Code:wght@400..600&display=swap');
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Source Serif 4', 'Noto Serif SC', Georgia, serif;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  line-height: 1.85;
+  font-weight: 450;
+  color: #2c2c2c;
+  background: #faf8f5;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.75em;
+  font-weight: 700;
+  color: #8b1a1a;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0.6em;
+}
+
+/* ═══ 标题正式化（2026-08-19）：衬线字体+紧凑字距+适度收紧行高 ═══ */
+h1 {
+  font-family: 'Noto Serif SC', 'Source Serif 4', Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  font-size: 1.6em;
+}
+
+/* ═══ tag 行（2026-08-19）：原首行 #tag 被误解析为 h1，现降级为小号 chips ═══ */
+.tag-line {
+  font-size: 0.78em;
+  line-height: 2.1;
+  margin: 0 0 0.8em 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 10px;
+  background: #f7f5f0;
+  color: #a0522d;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  font-size: 0.92em;
+  line-height: 1.7;
+  border: 1px solid #a0522d30;
+}
+
+/* ═══ 生成日期徽标（2026-08-19）：tag 行下方 ═══ */
+.note-date {
+  font-size: 0.75em;
+  color: #2c2c2c88;
+  margin: -0.4em 0 1.2em 0;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.02em;
+}
+
+h2 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.35em;
+  font-weight: 600;
+  color: #8b1a1a;
+  margin-top: 1.8em;
+  margin-bottom: 0.5em;
+  border-bottom: 1px solid #e8e0d4;
+  padding-bottom: 6px;
+}
+
+h3 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.12em;
+  font-weight: 600;
+  color: #8b1a1acc;
+  margin-top: 1.4em;
+}
+
+h4 {
+  font-size: 1em;
+  font-weight: 600;
+  color: #8b1a1aaa;
+}
+
+a {
+  color: #8b4513;
+  text-decoration: none;
+  border-bottom: 1px solid #8b451330;
+  transition: border-color 0.2s;
+}
+
+a:hover {
+  border-bottom-color: #8b4513;
+}
+
+code {
+  background: #f7f5f0;
+  color: #9a5b13;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+}
+
+pre {
+  background: #3c3226;
+  color: #f5f0e8;
+  border: none;
+  padding: 20px 24px;
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.6;
+  font-size: 0.88em;
+  margin: 1.2em 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+blockquote {
+  border-left: 4px solid #a0522d;
+  margin: 1.2em 0;
+  padding: 12px 20px;
+  color: #2c2c2ccc;
+  background: #f5f0e8;
+  border-radius: 0 6px 6px 0;
+}
+
+/* ═══ 首块引用=元信息块：字号0.75em对齐日期徽标，日期并入末行（2026-08-20）═══ */
+body > blockquote:first-of-type {
+  font-size: 0.75em;
+  font-style: normal;
+  line-height: 1.7;
+  padding: 8px 16px;
+  margin: 0.6em 0 1.2em 0;
+  opacity: 0.92;
+}
+body > blockquote:first-of-type p { margin: 0.15em 0; }
+body > blockquote:first-of-type .meta-date {
+  font-size: 1em;
+  color: #2c2c2c88;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  letter-spacing: 0.02em;
+  margin: 0.5em 0 0 0;
+}
+
+/* ═══ 有序列表：点缀色序号（Punk微排风）— 数字徽章替代默认数字 ═══ */
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: 2em;
+  margin-bottom: 0.4em;
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #a0522d;
+  background: #a0522d18;
+  border-radius: 999px;
+}
+
+/* ═══ checkbox 任务清单：方框可视化（配合 md2html_batch 的 [ ]→checkbox 转换） ═══ */
+input[type="checkbox"] {
+  accent-color: #a0522d;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.45em;
+  flex-shrink: 0;
+}
+li:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  padding-left: 0;
+  margin-left: 0;
+}
+li:has(> input[type="checkbox"]) input {
+  margin-top: 0.42em;
+}
+
+/* ═══ 图片叙事：图片属于文章叙事的一部分，配呼吸空间 ═══ */
+img {
+  display: block;
+  margin: 1.5em auto;
+  max-width: 100%;
+  border-radius: 8px;
+}
+figure {
+  margin: 1.6em 0;
+}
+
+/* ═══ 代码块 macOS 窗口（Punk微排风）：主题色底 + 红黄绿三点 ═══ */
+pre {
+  position: relative;
+  padding-top: 30px;
+  border-radius: 10px;
+}
+pre::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: 20px 0 0 #febc2e, 40px 0 0 #28c840;
+}
+
+/* ═══ 删除线：失效内容标记（Punk微排） ═══ */
+del {
+  color: #2c2c2c88;
+  text-decoration-color: #a0522daa;
+}
+
+/* ═══ 列表悬挂缩进（修复长文本换行顶格）：适配移动端 + Punk微排序号风 ═══ */
+ul, ol {
+  padding-left: max(1em, min(1.5em, calc((100vw - 320px) * 0.05)));
+}
+li {
+  padding-right: 0.5em;
+  line-height: 1.65;
+}
+li > ul, li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0.3em;
+}
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0 !important;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: max(1.6em, calc((100vw - 320px) * 0.1));
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: clamp(0.7em, 2.5vw, 0.78em);
+  font-weight: 600;
+  color: #a0522d;
+  background: #a0522d18;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* ═══ table：样式化（2026-08-14 修复——曾误设 display:none 导致所有笔记表格隐形） ═══ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.4em 0;
+  font-size: 0.92em;
+  line-height: 1.55;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #e8e0d4;
+  border-radius: 6px;
+  font-feature-settings: 'tnum' 1, 'liga' 0;
+}
+th, td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid #e8e0d4;
+  display: table-cell;
+}
+th {
+  background: #f5f0e8;
+  font-weight: 600;
+  color: #a0522d;
+  border-bottom: 2px solid #a0522d;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #f5f0e880; }
+
+img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 8px 0;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: #e8e0d4;
+  margin: 2.5em 0;
+}
+
+ul, ol {
+  padding-left: 1.6em;
+}
+
+li { margin-bottom: 4px; }
+
+strong { color: #8b1a1a; }
+
+
+        h1 { font-style: italic; }
+        h1::before { content: '§ '; color: #a0522d40; font-size: 0.7em; vertical-align: middle; }
+        
+
+/* 响应式 */
+@media (max-width: 640px) {
+  body { padding: 20px 16px; }
+  h1 { font-size: 1.45em; }
+  h2 { font-size: 1.2em; }
+  pre { padding: 14px 16px; font-size: 0.82em; }
+}
+
+/* 打印优化 */
+@media print {
+  body { background: white; color: black; max-width: 100%; }
+  pre { border: 1px solid #ddd; box-shadow: none; }
+  a { color: #333; border-bottom: none; }
+}
+</style>
+</head>
+<body><!--HPGATE--><script>(function(){
+"use strict";
+if(location.hostname!=="hpage.top"&&location.hostname!=="www.hpage.top")return;
+var S="25b2c244d2406b3ba7a2d9a885b29392",H="63ff3da78c281ed6a51bd4e525de71a2e46012464e9874ca013b3189cbf63730",I=600000,K="hpgate_v2",TTL=600000,bc=null;
+try{bc=new BroadcastChannel("hpgate_bc")}catch(e){}
+try{localStorage.removeItem(K)}catch(e){}
+function load(){try{var v=JSON.parse(sessionStorage.getItem(K)||"null");if(v&&v.h===H&&typeof v.t==="number"&&Date.now()-v.t<TTL)return v}catch(e){}return null}
+function save(t){try{sessionStorage.setItem(K,JSON.stringify({h:H,t:t}))}catch(e){}}
+function drop(){try{sessionStorage.removeItem(K)}catch(e){}}
+function relock(){drop();location.replace(location.pathname+"?_g="+Date.now())}
+function unlockedState(){
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if(d.q===1){var v=load();if(v){try{bc.postMessage({a:1,h:H,t:v.t})}catch(e){}}}};
+function chk(){
+var v=load();
+if(!v){relock();return}
+fetch(location.pathname+"?_g="+Date.now(),{cache:"no-store"})
+.then(function(r){return r.text()})
+.then(function(t){
+var m=t.match(/H="([0-9a-f]{64})"/);
+if(!m||m[1]!==H)relock();
+}).catch(function(){});
+}
+setInterval(chk,60000);
+window.__hpgateCheck=chk;
+}
+var ok=!!load();
+if(ok){unlockedState();return}
+var st=document.createElement("style");
+st.id="hpgate-style";
+st.textContent="body>*:not(#hpgate){display:none!important}body{overflow:hidden!important;background:#0d1020!important}";
+document.head.appendChild(st);
+var o=null,pw=null,err=null,go=null,pending=null;
+function showGate(){
+pending=null;
+o=document.createElement("div");
+o.id="hpgate";
+o.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 50% 40%,#1b2140 0%,#0d1020 60%,#090b16 100%);font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;";
+o.innerHTML='<div style="width:min(360px,86vw);padding:40px 36px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.5);text-align:center;">'
++'<div style="font-size:34px;margin-bottom:10px;">🔐</div>'
++'<div style="color:#e8eaf6;font-size:17px;font-weight:600;letter-spacing:.5px;margin-bottom:22px;">私有知识库 · 访问验证</div>'
++'<input id="hpgate-pw" type="password" autocomplete="off" placeholder="请输入访问密码" style="width:100%;box-sizing:border-box;padding:12px 14px;font-size:16px;color:#e8eaf6;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:10px;outline:none;" />'
++'<div id="hpgate-err" style="color:#ff8a8a;font-size:13px;height:18px;margin:8px 0 2px;"></div>'
++'<button id="hpgate-go" style="width:100%;padding:12px;font-size:15px;font-weight:600;color:#fff;background:linear-gradient(135deg,#5b6ee8,#7c4de8);border:none;border-radius:10px;cursor:pointer;">进入</button>'
++'</div>';
+(document.body||document.documentElement).appendChild(o);
+pw=o.querySelector("#hpgate-pw");err=o.querySelector("#hpgate-err");go=o.querySelector("#hpgate-go");
+go.addEventListener("click",unlock);
+pw.addEventListener("keydown",function(e){if(e.key==="Enter")unlock()});
+setTimeout(function(){try{pw.focus()}catch(e){}},50);
+}
+function pass(broadcast,adoptT){
+var t=adoptT||Date.now();
+save(t);
+if(broadcast&&bc){try{bc.postMessage({u:1,h:H,t:t})}catch(e){}}
+if(pending){try{clearTimeout(pending)}catch(e){}pending=null}
+if(st){st.remove()}
+if(o){o.remove()}
+unlockedState();
+}
+function unlock(){
+var v=pw.value;
+if(!v)return;
+err.textContent="";
+if(!(window.crypto&&crypto.subtle&&window.TextEncoder)){err.textContent="当前环境不支持安全验证，请用 HTTPS 访问";return}
+crypto.subtle.importKey("raw",new TextEncoder().encode(v),{name:"PBKDF2"},false,["deriveBits"]).then(function(k){
+return crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new TextEncoder().encode(S),iterations:I},k,256);
+}).then(function(d){
+var h=Array.prototype.map.call(new Uint8Array(d),function(b){return("0"+b.toString(16)).slice(-2)}).join("");
+if(h===H)pass(true);
+else{err.textContent="密码不正确，请重试";pw.value="";pw.focus()}
+}).catch(function(){err.textContent="验证失败，请重试"});
+}
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if((d.a===1||d.u===1)&&d.h===H&&typeof d.t==="number"&&Date.now()-d.t<TTL)pass(false,d.t)};
+if(bc){try{bc.postMessage({q:1})}catch(e){}}
+if(bc){pending=setTimeout(showGate,300)}else{showGate()}
+})();
+</script><!--/HPGATE-->
+<h1 id="kiri-engine">KIRI Engine 三维重建软件逆向研究</h1>
+<blockquote>
+<p><strong>来源</strong>：KIRI Engine 官网 / CG Channel / RenderHub 专访 / Grokipedia / 多源交叉检索<br />
+<strong>原文链接</strong>：https://www.kiriengine.app/api<br />
+<strong>记录日期</strong>：2026-12-09</p>
+
+<p class="meta-date">生成日期 2026-12-09</p></blockquote>
+<p><strong>标签</strong>：#三维重建 #photogrammetry #3DGS #神经表面重建 #竞品逆向 #JBBlender借鉴</p>
+<hr />
+<h2 id="_1">〇、定锚：我的现状与目标</h2>
+<p>我的 JBBlender 项目已有拍照建模链路（APK 拍照→桥→TripoSR/Tripo云/Colab 三车道→GLB 导入 Blender），但生成质量差：本地 TripoSR 单图重建出"方块"和碎片化网格，云端 Tripo 余额为零未实测，多视角车道接了协议但从未付费跑通。用户点名 KIRI Engine"构建的东西漂亮、干净真实、还原度高"，要求反向研究它怎么做到，并评估能否借鉴进 JBBlender。本篇是逆向研究的沉淀，配套吸收判定件落 JBBlender 项目 docs/15。我的判断标尺：JBBlender 是静态建模工具，预算是零/免费车道优先，借鉴的是<strong>管线架构与产品决策</strong>而非大模型权重。</p>
+<h2 id="_2">一、内容详细整理</h2>
+<h3 id="11">1.1 公司与产品全景</h3>
+<ul>
+<li>KIRI Innovation，2018 年由 Jack Wang 等三位工程师创立〔数据，2018〕——加拿大 Hamilton 求学期间起步，先做硬件激光扫描原型失败，2020 转软件〔案例〕；团队约 15 人，主体在深圳，香港注册+多伦多实体〔确证：Innovation Factory 档案〕</li>
+<li>融资：2022 天使轮（青松基金领投）；A 轮累计"数亿元人民币"（Hubble 投资/东方证券资本/创投）〔数据，2025〕⚠️ FundedIQ 记录 "$100k" 与 LinkedIn 报道严重冲突，后者可信度更高，未裁决</li>
+<li>版本轨迹〔数据，2021-2026〕：2021 iOS beta → 2022 Android → 2023 Web + NSR → 2024-03 安卓首发 3DGS → 2025 v3.14 AI 增强 LiDAR → 2026 v4.3/4.4 统一 3DGS 工作流</li>
+</ul>
+<h3 id="12">1.2 四条扫描模式</h3>
+<ul>
+<li><strong>Photo Scan</strong>：传统光度测量（SfM+MVS），免费 150 张 / Pro 200 张、2GB，Web 端支持 DSLR 和无人机照片直接上传〔方法〕</li>
+<li><strong>Featureless Object Scan</strong>：Neural Surface Reconstruction（NSR），专攻反光/透明/无纹理物体，2023-08 首发〔方法〕</li>
+<li><strong>3DGS Scan</strong>：3D 高斯泼溅 + 可选 To-Mesh，v4.3 起 Featureless 并入统一工作流〔方法〕</li>
+<li><strong>LiDAR Scan</strong>：iPhone Pro 专属，v3.14 加 AI 增强场景扫描（云端 ML 修 LiDAR 稀疏噪声）〔方法〕</li>
+</ul>
+<h3 id="13">1.3 质量来源拆解（逆向核心）</h3>
+<blockquote>
+<p><strong>核心结论：KIRI 的质量 = 云端算力解耦 × 表征分流 × AI 后处理全自动化，三者缺一不可。</strong></p>
+</blockquote>
+<ol>
+<li><strong>云端算力解耦</strong>：所有重建在云 GPU 集群完成，手机只做采集端。第三方同图实测：200 张 iPhone ProRAW，KIRI 出 600 万多边形 vs Polycam 300 万，几何细节一致占优〔数据，2026〕</li>
+<li><strong>表征分流矩阵</strong>：不试图用单一算法硬啃所有输入——纹理丰富走光度测量、反光走 NSR、环境/透明走 3DGS，按物体特性自动分流〔方法〕</li>
+<li><strong>AI 后处理全自动化链</strong>（v2.3 起逐步补齐）〔方法〕：</li>
+<li>Auto Object Masking——AI 分割抠主体（API 就是 isMask 开关）</li>
+<li>Mesh Cleaning——去浮点噪点</li>
+<li>Quad-Mesh Retopology——三角网自动重拓扑四边面+干净 UV（鞋类工作室实测 50% 面数 8K 纹理直接 game-ready〔案例，2026〕）</li>
+<li>Texture Re-Bake——纹理按几何特征分段重烘焙</li>
+<li>Diffusion PBR——用扩散模型从扫描反推 albedo/roughness/normal/displacement 四贴图〔方法，官方明确 "diffusion-based AI model"〕</li>
+<li>Auto-Rig——角色自动绑骨</li>
+<li>3DGS→Mesh——学术上对应 SuGaR/2DGS 路线（高斯正则对齐表面→泊松重建，分钟级出网格）；3.12 自研集成 SOTA 反射去除器+法线预测器〔方法，2024〕</li>
+<li><strong>生态杠杆</strong>：REST API 全功能开放（1 credit=$1，注册送 10）；开源 Blender 插件 3DGS Render（GPL-2.0，v5.1 实时重光照）换取社区黏性〔案例〕</li>
+</ol>
+<h3 id="14-api">1.4 API 反推管线（黑盒证据）</h3>
+<ul>
+<li>端点结构：<code>POST api.kiriengine.app/api/v1/open/{photo|featureless|3dgs}/{image|video}</code>，返回 serialize 任务 ID 轮询〔数据，官方 docs〕</li>
+<li><code>calculateType</code> 1/2/3 三档 + <code>isMesh</code>（3DGS 转网格开关）+ <code>isMask</code>（自动抠图开关）——参数面直接暴露"抠图是独立管线步骤"的设计〔推断，强证据〕</li>
+<li>导出格式枚举：obj/fbx/stl/ply/glb/gltf/usdz/xyz——PLY 作为 3DGS 原生存储（与开源 3DGS 生态兼容）</li>
+</ul>
+<h2 id="_3">二、查询拓展</h2>
+<h3 id="21-nsr">2.1 NSR 的学术谱系〔补充〕</h3>
+<p>官方只说 "NeRF-derived neural network"，未点名论文。但"多视角照片→神经隐式表征→SDF→表面网格"的描述与 NeuS/VolSDF 一族完全吻合，该学术族正是为反光物体重建而生（NeuS-HSR、Ref-NeuS 专攻高镜面反射，Ref-NeuS 实测 VolSDF 在 7/10 反光场景完全失败）〔支持，2023〕。推断可信但无官方确认。</p>
+<h3 id="22-3dgsmesh">2.2 3DGS→Mesh 的学术源头〔支持〕</h3>
+<p>SuGaR（arXiv 2311.12775）：正则化项把高斯拉向表面对齐→密度水平集采样→泊松重建出网格，分钟级 vs 神经 SDF 的 24-48 小时；2DGS 用有向 2D 圆盘原语天然贴合表面。KIRI 的 To-Mesh 属于此路线的工程化+自研增强（反射去除+法线预测）〔三源确证〕。</p>
+<h3 id="23">2.3 第三方横评与短板〔反驳/补充〕</h3>
+<ul>
+<li>纹理历史上弱于几何：同图对比 KIRI 几何细节赢、纹理平淡输 Polycam〔反驳，2024〕；v4.0 diffusion PBR 是针对性补丁，较新待验证</li>
+<li>处理时延 15-30 分钟级，纯云依赖离线不可用，大场景受 150/200 张上限约束〔补充〕</li>
+<li>日文评测：免费版无广告无水印可无限扫描是其对 Polycam 的最大差异化〔补充，2026〕</li>
+</ul>
+<h2 id="_4">三、归纳总结</h2>
+<h3 id="31">3.1 「质量=重建×后处理」双因子框架</h3>
+<pre><code>输入采集 → [抠图 AI] → 表征分流 ┬→ 光度测量(SfM+MVS)
+                              ├→ NSR 神经表面(SDF)
+                              └→ 3DGS(高斯泼溅)
+        → [Mesh Cleaning] → [重拓扑 Quad] → [Texture Re-Bake]
+        → [Diffusion PBR] → [Auto-Rig] → 导出(8 格式)
+</code></pre>
+<ul>
+<li><strong>优点</strong>：干净观感 80% 来自后处理链而非重建算法本身；每一步都是确定性可拆的管线节点，可单独借鉴</li>
+<li><strong>缺点</strong>：纯云架构 = 时延+订阅费+离线不可用；后处理每步都是算力密集型，端侧复制不可行</li>
+<li><strong>借鉴点</strong>：管线架构与产品决策可迁移；算法本体借开源生态（COLMAP/nerfstudio/SuGaR）而非自研</li>
+</ul>
+<h3 id="32">3.2 表征分流决策表</h3>
+<ul>
+<li>纹理丰富漫反射物体 → 光度测量（精度最高）</li>
+<li>反光/光滑/无纹理 → 神经表面重建（SDF 族）</li>
+<li>复杂环境/透明/要照片级外观 → 3DGS（外观最佳、几何最弱）</li>
+</ul>
+<h2 id="_5">四、趋势判断</h2>
+<h3 id="13dgs-app">趋势1：3DGS 正在吞并扫描 App 的功能矩阵</h3>
+<p>依据：KIRI v4.3 把独立两年的 Featureless 模式并入 3DGS 工作流〔材料 2026〕——3DGS 天然不依赖特征点，反光/透明能力是"免费"获得的；方向=上升，对我意味着 JBBlender 不必自研 NSR，等 3DGS 生态成熟直接接入。</p>
+<h3 id="2to-mesh-splat">趋势2：网格化（To-Mesh）成为 splat 走进生产管线的必经桥</h3>
+<p>依据：SuGaR(2023)→2DGS(2024)→KIRI 3DGS-to-Mesh 3.0(2024-2026) 年年迭代；Mesh-Inclusive 3DGS 成为 Pro 卖点。方向=上升，机会=开源 SuGaR/2DGS 可直接在 Colab 车道复现同类能力。</p>
+<h3 id="3api">趋势3：云端解耦+API 化是免费算力套利的标准形态</h3>
+<p>依据：KIRI 1 credit=$1 且免费送 10 credits；Tripo 同样按积分计费。对我=JBBlender 已有 Colab 免费 T4 车道，与 KIRI 的云架构同构，缺的是算法栈不是算力形态。</p>
+<h3 id="4pbr">趋势4：纹理/PBR 生成从"烘焙"转向"扩散模型推理"</h3>
+<p>依据：KIRI v2.3(2023) AI PBR → v4.0(2025) diffusion-based 明确化。方向=分化，风险=需要云 GPU 大模型，Jetson 本地跑不动，只能挂远端车道。</p>
+<h2 id="_6">五、关联分析</h2>
+<h3 id="51-jbblender-blender-chat-modeling">5.1 与 JBBlender 拍照建模链（blender-chat-modeling 项目）的关联</h3>
+<ul>
+<li>强关联：判定件已落 <code>~/uclaw/project/blender-chat-modeling/docs/15_kiri_absorption.md</code></li>
+<li>核心缺口对比：JBBlender=单图 TripoSR（图像到 3D 生成范式）；KIRI=多视角光度测量/NSR/3DGS（三维重建范式）——两者是不同技术族，KIRI 的质量优势不可用"调参"追平，须换范式或多车道分工</li>
+<li>已有等价：Auto Masking≈rembg（Colab 车道已接，本地 :8181 待补）、云端解耦≈Colab 车道、多格式导出≈GLB/STL/FBX 链</li>
+</ul>
+<h3 id="52-photo-to-3d-pipeline-skill">5.2 与 photo-to-3d-pipeline skill 的关联</h3>
+<p>该 skill 记录的排障坑表（OOM→mc_resolution 降档、rembg 白底合成整帧出方块）正是"单图范式上限"的实证——KIRI 的多视角分流是根治方向，本笔记与该 skill 互为补充。</p>
+<h3 id="53-12_ai3d_charpipe_absorption">5.3 与 12_ai3d_charpipe_absorption 判定件的关联</h3>
+<p>doc-12 已确认桥端持有 <code>tripo_multiview_generate</code>（Tripo 多视角协议全链）——KIRI 式多视角采集的"云端车道"在协议层已半接线，缺的是拍摄端引导与付费实测。</p>
+<h2 id="_7">六、金句摘录</h2>
+<blockquote>
+<p>「3DGS 不需要物体表面的特征点——玻璃瓶、反光金属、纯白物体，以前不可能拍的东西，现在都行。」</p>
+<p>「如果放大网格你会看到完美闭合的表面；放大 3DGS 你会看到互相重叠的彩色尖刺——数百万个高斯从不同角度叠加，不用网格就构成了视觉上的三维。」</p>
+</blockquote>
+<h2 id="_8">七、行动启示与回访</h2>
+<p>我的结论：<strong>保留</strong>管线架构（分流矩阵+后处理链）作为 JBBlender 拍照建模 v2 的设计蓝本；<strong>放弃</strong>自研云端重建全栈（成本不可比）；<strong>改造</strong>为"借开源生态+远端车道"路线——COLMAP/nerfstudio/SuGaR 走 Colab 免费车道复现 KIRI 管线开源段。</p>
+<ul>
+<li><strong>行动1</strong>：JBBlender 拍照端补"环形多视角采集引导"（旋转拍摄提示+6-12 张关键视角上传），触发条件=用户拍板 v2 拍照建模升级 | 验收标准=同一物体 6 视角 vs 单图的 Tripo multiview 生成对比，几何完整度肉眼可辨提升</li>
+<li><strong>行动2</strong>：本地 :8181 车道补 rembg 抠图（已知假绿），消除"整帧出方块"根因 | 验收标准=复杂背景照片生成结果非方块</li>
+<li><strong>回访日期</strong>：2026-12-23</li>
+<li><strong>待验证假设/证伪条件</strong>：若 Tripo 多视角付费实测质量仍差（与单图无肉眼差异），说明瓶颈在生成模型本体而非输入视角数——届时"多视角采集"行动1 判伪，转向 3DGS 开源栈路线</li>
+</ul>
+<h2 id="_9">八、拓展应用推荐</h2>
+<ul>
+<li>场景A：JBBlender 拍照建模升级——直接复用本笔记的分流矩阵做车道路由决策</li>
+<li>场景B：KIRI API 黑盒探针——注册送 10 credits，同一物体喂 3 条管线，分析产物（网格密度/贴图结构/PBR 贴图集）反推管线实现</li>
+<li>场景C：3D 打印前处理——KIRI 的 STL 导出+Quad 重拓扑模式可作打印前网格清理参考</li>
+</ul>
+<h2 id="_10">九、指南分析</h2>
+<ul>
+<li>方法论价值：KIRI 的 API 参数面（isMask/isMesh/calculateType）是"管线步骤产品化为独立开关"的优秀范本——把每个算法步骤做成可独立开/关的参数，既方便用户也方便自身调试</li>
+<li>反例价值：Polycam 端侧实时路线证明"快"与"精"不可兼得，KIRI 用 15-30 分钟时延换几何细节是正确的取舍（目标用户要的是质量）</li>
+<li>判据：评估任何扫描产品先问三个问题——表征是什么（网格/隐式/高斯）、算力在哪（端/云）、后处理链有多长</li>
+</ul>
+</body>
+</html>
