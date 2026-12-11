@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>机器学习-概念漂移与自主漂移学习-非平稳环境持续适应</title>
+
+<meta property="og:title" content="机器学习-概念漂移与自主漂移学习-非平稳环境持续适应" />
+<meta property="og:type" content="article" />
+<meta property="og:description" content="笔记 | tech-blue" />
+<meta property="og:image" content="https://hpage.top/covers/tech-blue.png" />
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+SC:wght@400..700&family=Noto+Serif+SC:wght@400..700&family=Space+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=DM+Sans:wght@400..700&family=Outfit:wght@400..700&family=Nunito:wght@400..700&family=Merriweather:wght@400..700&family=Playfair+Display:wght@400..700&family=Source+Sans+3:wght@400..700&family=Source+Serif+4:ital,wght@0,400..700;1,400..700&family=Fira+Code:wght@400..600&display=swap');
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Inter', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  line-height: 1.85;
+  font-weight: 450;
+  color: #1e293b;
+  background: #f0f4ff;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.75em;
+  font-weight: 700;
+  color: #1e1b4b;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0.6em;
+}
+
+/* ═══ 标题正式化（2026-08-19）：衬线字体+紧凑字距+适度收紧行高 ═══ */
+h1 {
+  font-family: 'Noto Serif SC', 'Source Serif 4', Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  font-size: 1.6em;
+}
+
+/* ═══ tag 行（2026-08-19）：原首行 #tag 被误解析为 h1，现降级为小号 chips ═══ */
+.tag-line {
+  font-size: 0.78em;
+  line-height: 2.1;
+  margin: 0 0 0.8em 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 10px;
+  background: #f1f0ff;
+  color: #7c3aed;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  font-size: 0.92em;
+  line-height: 1.7;
+  border: 1px solid #7c3aed30;
+}
+
+/* ═══ 生成日期徽标（2026-08-19）：tag 行下方 ═══ */
+.note-date {
+  font-size: 0.75em;
+  color: #1e293b88;
+  margin: -0.4em 0 1.2em 0;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.02em;
+}
+
+h2 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.35em;
+  font-weight: 600;
+  color: #1e1b4b;
+  margin-top: 1.8em;
+  margin-bottom: 0.5em;
+  border-bottom: 1px solid #e0e7ff;
+  padding-bottom: 6px;
+}
+
+h3 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.12em;
+  font-weight: 600;
+  color: #1e1b4bcc;
+  margin-top: 1.4em;
+}
+
+h4 {
+  font-size: 1em;
+  font-weight: 600;
+  color: #1e1b4baa;
+}
+
+a {
+  color: #6d28d9;
+  text-decoration: none;
+  border-bottom: 1px solid #6d28d930;
+  transition: border-color 0.2s;
+}
+
+a:hover {
+  border-bottom-color: #6d28d9;
+}
+
+code {
+  background: #f1f0ff;
+  color: #7c3aed;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+}
+
+pre {
+  background: #1e1b4b;
+  color: #e0e7ff;
+  border: none;
+  padding: 20px 24px;
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.6;
+  font-size: 0.88em;
+  margin: 1.2em 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+blockquote {
+  border-left: 4px solid #7c3aed;
+  margin: 1.2em 0;
+  padding: 12px 20px;
+  color: #1e293bcc;
+  background: #ede9fe;
+  border-radius: 0 6px 6px 0;
+}
+
+/* ═══ 首块引用=元信息块：字号0.75em对齐日期徽标，日期并入末行（2026-08-20）═══ */
+body > blockquote:first-of-type {
+  font-size: 0.75em;
+  font-style: normal;
+  line-height: 1.7;
+  padding: 8px 16px;
+  margin: 0.6em 0 1.2em 0;
+  opacity: 0.92;
+}
+body > blockquote:first-of-type p { margin: 0.15em 0; }
+body > blockquote:first-of-type .meta-date {
+  font-size: 1em;
+  color: #1e293b88;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  letter-spacing: 0.02em;
+  margin: 0.5em 0 0 0;
+}
+
+/* ═══ 有序列表：点缀色序号（Punk微排风）— 数字徽章替代默认数字 ═══ */
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: 2em;
+  margin-bottom: 0.4em;
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #7c3aed;
+  background: #7c3aed18;
+  border-radius: 999px;
+}
+
+/* ═══ checkbox 任务清单：方框可视化（配合 md2html_batch 的 [ ]→checkbox 转换） ═══ */
+input[type="checkbox"] {
+  accent-color: #7c3aed;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.45em;
+  flex-shrink: 0;
+}
+li:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  padding-left: 0;
+  margin-left: 0;
+}
+li:has(> input[type="checkbox"]) input {
+  margin-top: 0.42em;
+}
+
+/* ═══ 图片叙事：图片属于文章叙事的一部分，配呼吸空间 ═══ */
+img {
+  display: block;
+  margin: 1.5em auto;
+  max-width: 100%;
+  border-radius: 8px;
+}
+figure {
+  margin: 1.6em 0;
+}
+
+/* ═══ 代码块 macOS 窗口（Punk微排风）：主题色底 + 红黄绿三点 ═══ */
+pre {
+  position: relative;
+  padding-top: 30px;
+  border-radius: 10px;
+}
+pre::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: 20px 0 0 #febc2e, 40px 0 0 #28c840;
+}
+
+/* ═══ 删除线：失效内容标记（Punk微排） ═══ */
+del {
+  color: #1e293b88;
+  text-decoration-color: #7c3aedaa;
+}
+
+/* ═══ 列表悬挂缩进（修复长文本换行顶格）：适配移动端 + Punk微排序号风 ═══ */
+ul, ol {
+  padding-left: max(1em, min(1.5em, calc((100vw - 320px) * 0.05)));
+}
+li {
+  padding-right: 0.5em;
+  line-height: 1.65;
+}
+li > ul, li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0.3em;
+}
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0 !important;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: max(1.6em, calc((100vw - 320px) * 0.1));
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: clamp(0.7em, 2.5vw, 0.78em);
+  font-weight: 600;
+  color: #7c3aed;
+  background: #7c3aed18;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* ═══ table：样式化（2026-08-14 修复——曾误设 display:none 导致所有笔记表格隐形） ═══ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.4em 0;
+  font-size: 0.92em;
+  line-height: 1.55;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #e0e7ff;
+  border-radius: 6px;
+  font-feature-settings: 'tnum' 1, 'liga' 0;
+}
+th, td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid #e0e7ff;
+  display: table-cell;
+}
+th {
+  background: #ede9fe;
+  font-weight: 600;
+  color: #7c3aed;
+  border-bottom: 2px solid #7c3aed;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #ede9fe80; }
+
+img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 8px 0;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: #e0e7ff;
+  margin: 2.5em 0;
+}
+
+ul, ol {
+  padding-left: 1.6em;
+}
+
+li { margin-bottom: 4px; }
+
+strong { color: #1e1b4b; }
+
+
+
+/* 响应式 */
+@media (max-width: 640px) {
+  body { padding: 20px 16px; }
+  h1 { font-size: 1.45em; }
+  h2 { font-size: 1.2em; }
+  pre { padding: 14px 16px; font-size: 0.82em; }
+}
+
+/* 打印优化 */
+@media print {
+  body { background: white; color: black; max-width: 100%; }
+  pre { border: 1px solid #ddd; box-shadow: none; }
+  a { color: #333; border-bottom: none; }
+}
+</style>
+</head>
+<body><!--HPGATE--><script>(function(){
+"use strict";
+if(location.hostname!=="hpage.top"&&location.hostname!=="www.hpage.top")return;
+var S="25b2c244d2406b3ba7a2d9a885b29392",H="63ff3da78c281ed6a51bd4e525de71a2e46012464e9874ca013b3189cbf63730",I=600000,K="hpgate_v2",TTL=600000,bc=null;
+try{bc=new BroadcastChannel("hpgate_bc")}catch(e){}
+try{localStorage.removeItem(K)}catch(e){}
+function load(){try{var v=JSON.parse(sessionStorage.getItem(K)||"null");if(v&&v.h===H&&typeof v.t==="number"&&Date.now()-v.t<TTL)return v}catch(e){}return null}
+function save(t){try{sessionStorage.setItem(K,JSON.stringify({h:H,t:t}))}catch(e){}}
+function drop(){try{sessionStorage.removeItem(K)}catch(e){}}
+function relock(){drop();location.replace(location.pathname+"?_g="+Date.now())}
+function unlockedState(){
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if(d.q===1){var v=load();if(v){try{bc.postMessage({a:1,h:H,t:v.t})}catch(e){}}}};
+function chk(){
+var v=load();
+if(!v){relock();return}
+fetch(location.pathname+"?_g="+Date.now(),{cache:"no-store"})
+.then(function(r){return r.text()})
+.then(function(t){
+var m=t.match(/H="([0-9a-f]{64})"/);
+if(!m||m[1]!==H)relock();
+}).catch(function(){});
+}
+setInterval(chk,60000);
+window.__hpgateCheck=chk;
+}
+var ok=!!load();
+if(ok){unlockedState();return}
+var st=document.createElement("style");
+st.id="hpgate-style";
+st.textContent="body>*:not(#hpgate){display:none!important}body{overflow:hidden!important;background:#0d1020!important}";
+document.head.appendChild(st);
+var o=null,pw=null,err=null,go=null,pending=null;
+function showGate(){
+pending=null;
+o=document.createElement("div");
+o.id="hpgate";
+o.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 50% 40%,#1b2140 0%,#0d1020 60%,#090b16 100%);font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;";
+o.innerHTML='<div style="width:min(360px,86vw);padding:40px 36px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.5);text-align:center;">'
++'<div style="font-size:34px;margin-bottom:10px;">🔐</div>'
++'<div style="color:#e8eaf6;font-size:17px;font-weight:600;letter-spacing:.5px;margin-bottom:22px;">私有知识库 · 访问验证</div>'
++'<input id="hpgate-pw" type="password" autocomplete="off" placeholder="请输入访问密码" style="width:100%;box-sizing:border-box;padding:12px 14px;font-size:16px;color:#e8eaf6;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:10px;outline:none;" />'
++'<div id="hpgate-err" style="color:#ff8a8a;font-size:13px;height:18px;margin:8px 0 2px;"></div>'
++'<button id="hpgate-go" style="width:100%;padding:12px;font-size:15px;font-weight:600;color:#fff;background:linear-gradient(135deg,#5b6ee8,#7c4de8);border:none;border-radius:10px;cursor:pointer;">进入</button>'
++'</div>';
+(document.body||document.documentElement).appendChild(o);
+pw=o.querySelector("#hpgate-pw");err=o.querySelector("#hpgate-err");go=o.querySelector("#hpgate-go");
+go.addEventListener("click",unlock);
+pw.addEventListener("keydown",function(e){if(e.key==="Enter")unlock()});
+setTimeout(function(){try{pw.focus()}catch(e){}},50);
+}
+function pass(broadcast,adoptT){
+var t=adoptT||Date.now();
+save(t);
+if(broadcast&&bc){try{bc.postMessage({u:1,h:H,t:t})}catch(e){}}
+if(pending){try{clearTimeout(pending)}catch(e){}pending=null}
+if(st){st.remove()}
+if(o){o.remove()}
+unlockedState();
+}
+function unlock(){
+var v=pw.value;
+if(!v)return;
+err.textContent="";
+if(!(window.crypto&&crypto.subtle&&window.TextEncoder)){err.textContent="当前环境不支持安全验证，请用 HTTPS 访问";return}
+crypto.subtle.importKey("raw",new TextEncoder().encode(v),{name:"PBKDF2"},false,["deriveBits"]).then(function(k){
+return crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new TextEncoder().encode(S),iterations:I},k,256);
+}).then(function(d){
+var h=Array.prototype.map.call(new Uint8Array(d),function(b){return("0"+b.toString(16)).slice(-2)}).join("");
+if(h===H)pass(true);
+else{err.textContent="密码不正确，请重试";pw.value="";pw.focus()}
+}).catch(function(){err.textContent="验证失败，请重试"});
+}
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if((d.a===1||d.u===1)&&d.h===H&&typeof d.t==="number"&&Date.now()-d.t<TTL)pass(false,d.t)};
+if(bc){try{bc.postMessage({q:1})}catch(e){}}
+if(bc){pending=setTimeout(showGate,300)}else{showGate()}
+})();
+</script><!--/HPGATE-->
+<h1 id="_1">机器学习：概念漂移与自主漂移学习 — 非平稳环境下的持续适应</h1>
+<blockquote>
+<p>探索日期 2026-12-11 | 兴趣等级 L3（固定核心词·机器学习的互补角度，避开 07-15 已覆盖的监督/无监督/强化底层逻辑） | 来源数量 5（3 篇精读 + 2 篇摘要） | 前序笔记 <code>notes/2026-07-15-机器学习核心理论-*</code></p>
+
+<p class="meta-date">生成日期 2026-12-11</p></blockquote>
+<h2 id="_2">摘要</h2>
+<p>传统机器学习把"训练完部署"当终点，但生产环境的 P(X,Y) 从不静止：反欺诈模型几周后失效、传感器漂移、量化因子衰减。2026 年这一方向出现了从"漂移检测"到"漂移学习"的范式升级——系统不应只发现变化，而要理解变化形态、在适应中不毁掉旧知识、并预判周期性变化。三篇核心文献：① Yang/Yu/Lu 2026 统一综述（arXiv:2605.01295，193 篇研究综合）提出时间×数据×模型三维漂移分类；② KDD 2026 检测器评测框架（arXiv:2606.07789）用真实数据注入受控漂移 + 50 次 Monte Carlo 重复评测 14 种检测器；③ AMR（arXiv:2507.02310v2）证明只需"重对齐回放缓冲区"就能以数量级更少的标注与算力匹配全量重训效果。</p>
+<h2 id="_3">核心发现</h2>
+<ol>
+<li><strong>漂移分类从单维升为三维</strong>（2026 综述核心贡献）。旧框架（Lu 2019 综述）只按"检测→理解→适应"流程组织；新框架把运行状态视为"外部分布 × 模型内部状态"的联合体，即：</li>
+<li><strong>时间维</strong>：arbitrary drift（随机突变，只能反应）vs rhythmic drift（周期/渐变，可预判——电力负荷、零售季节性、A 股情绪周期）</li>
+<li><strong>数据维</strong>：representation drift（输入外观变，标签语义不变，如换摄像头）vs semantic drift（X→y 关系本身变，如无害交易模式变成欺诈特征）</li>
+<li><strong>模型维</strong>：sequence drift（持续学习的灾难遗忘）、heterogeneity drift（联邦学习各客户端分叉）、policy drift（决策系统通过自身行为改变环境——RL/推荐系统的自反馈回路）</li>
+<li><strong>检测器评价比模型评测难得多，KDD 2026 给出首个严格基准</strong>。漂移真实起点不可知 → ground truth 缺失。该框架在 7 个真实数据集上注入 4 类受控漂移（class-prior / feature / label / compound），abrupt+gradual 两种过渡，每个组合 50 次 Monte Carlo，同时评检测质量与时序精度。核心结论：误报率与延迟是一对不可兼得的权衡（敏感检测器把噪声当漂移触发无谓重训；保守检测器保护稳定但发现太晚）。</li>
+<li><strong>AMR：应对语义漂移的最小侵入方案</strong>。传统持续学习只防遗忘（假设旧任务分布静止），漂移场景下旧知识反而成了毒药。AMR 的做法极其轻量：检测到类 c 漂移后，仅把 replay buffer 中该类的过时样本换成少量新样本，不做全量重训——实验上匹配 Full Relearning，但标注/算力开销少数量级级。启示：<strong>修复漂移未必需要新模型，可能只需要修数据记忆</strong>。</li>
+<li><strong>诊断先于适应，响应要分级</strong>。参考架构 = 监控层（特征统计/输出分布/不确定性/延迟标签）→ 检测器 → <strong>诊断阶段</strong>（判断漂移家族与严重度）→ 响应控制器（证据弱→继续观察；小变化→调校准层；单组件失效→重加权集成；周期回归→恢复旧专家模型；高风险→升级人工）。候选更新必须过评估门（近期质量+历史保持+检测成本+公平性+安全约束）才能上线——全自动重训是陷阱，一次误报可把暂时扰动变成永久模型损伤。</li>
+<li><strong>"检测到移动 ≠ 诊断出原因"是三大开放问题之首</strong>。准确率下降与特征统计漂移同时出现只是相关性：可能是新客群、传感器故障或政策变化，处置完全不同。另两个开放问题：适应本身引入新风险（遗忘/偏差/不稳定/安全面）；有益变化与有害变化初期形态相同（模型可能找到更好表征，也可能在坍塌）。</li>
+</ol>
+<h2 id="_4">关键概念</h2>
+<p>漂移检测经典工具箱（按监控信号分类）：</p>
+<pre><code class="language-text">误差监控类:  DDM (监控错误率超随机水平) / EDDM (监控错误间距离)
+统计累积类:  Page-Hinkley / CUSUM (累积证据检验均值漂移)
+自适应窗口:  ADWIN (窗口内两段子分布不同则收缩窗口)
+表示层监控:  不确定性 / 辅助损失 / embedding 移动 (标签延迟场景)
+分布距离:    MMD² = E[k(x,x')] - 2E[k(x,y)] + E[k(y,y')]  (RKHS 空间, 高维优于 KS 检验)
+</code></pre>
+<p>隐式自适应（绕过检测延迟）三条路：</p>
+<pre><code class="language-python"># 1. 时间衰减样本加权（指数平滑思想）
+w(t) = exp(-λ * (current_time - t))   # λ 越大越重近期数据
+
+# 2. EWC 弹性权重巩固——漂移可能是周期性的，旧知识未来有用
+L(θ) = L_new(θ) + (λ/2) * Σ F_i * (θ_i - θ_i_old)²
+#       F_i = 旧任务费雪信息对角元，θ_i_old = 旧模型参数
+
+# 3. 参数隔离：冻结特征提取层，只微调最后几层（漂移常只影响部分层）
+</code></pre>
+<blockquote>
+<p><strong>一句话本质</strong>：静态模型是对移动过程的一张快照；漂移学习的目标不是"数据一动就换模型"，而是"知道看到的是哪类变化、选成比例的响应、并能解释为什么这个响应比什么都不做更安全"。</p>
+</blockquote>
+<h2 id="_5">与现有工作的关联（含改进建议）</h2>
+<ul>
+<li><strong>量化交易</strong>（stock-iron-rules / quant 系 skills）：Wyckoff 阶段判断本质上就是 rhythmic drift 的手工预判——市场情绪周期是典型 rhythmic drift；"破止损+量能确认"的升级执行对应"诊断先于适应"（缩量弱破位=疑似震仓不机械割 = 证据弱不响应）。P2 建议：因子 IC 衰减监控可借 ADWIN 自适应窗口替代固定回看窗口。</li>
+<li><strong>真机机器人</strong>（duck 训练链）：sim2real gap 就是 representation drift 的物理形态（仿真→真机输入分布移动）；训完锁死的策略遇到真机磨损/电池电压变化=缓慢 semantic drift。AMR 思路对应：不需要重训策略，只需更新真机侧的观测归一化统计量/校准层。</li>
+<li><strong>Hermes 自身</strong>（auto-learner）：嗅探系统的"饱和检测→换关键词"就是手动 drift learning 闭环——供给枯竭（2026-11-28 发现）= 环境漂移后系统静默死亡的实例，自愈机制=响应控制器。P1 建议：error-case-library 的复发检测（同类错 ≥2 次）天然是 drift detector，可补一层"诊断阶段"区分"工具坏了"vs"流程设计过时"。</li>
+<li><strong>大模型持续学习</strong>：Self-Distillation 方向（2026 MIT/ETH/Stanford 联合研究）把自蒸馏锚定为 LLM 持续学习的结构支点——与 TTRL（12-10 已学笔记）同属"模型维漂移"的应对谱系。</li>
+</ul>
+<h2 id="actionable-insights">Actionable Insights</h2>
+<ol>
+<li><strong>给任何长期跑的模型加"三维监控"而不是只盯准确率</strong>：输入分布统计 + 表征移动 + 更新幅度/模型间分歧。仪表盘全绿仍可能已漂移（关系变了而系统健康）。</li>
+<li><strong>先区分 arbitrary vs rhythmic 再选响应</strong>：周期性变化别当事故处理（保存按季节/时段的专家模型，比持续重训便宜且快）；突发变化才需要检测-触发-响应全循环。</li>
+<li><strong>修复漂移的最小动作优先级</strong>：调校准层/阈值 &lt; 重加权集成 &lt; 更新 adapter &lt; 窗口重训 &lt; 全量重训 &lt; 换模型。标注与算力开销逐级数量级增长，AMR 证明多数情况根本走不到后两级。</li>
+<li><strong>自动适应必须带评估门</strong>：任何候选更新上线前测"近期质量 + 历史保持 + 检测成本"，否则一次误报的自动重训会永久污染模型。</li>
+</ol>
+<h2 id="_6">关键风险与盲点</h2>
+<ul>
+<li><strong>综述是综合不是已验证系统</strong>（来源级别：官方综述 vs 社区复现）：三维分类给出词汇表，但尚无证据证明单一架构能实时区分全部七个漂移子类。</li>
+<li><strong>相关性 ≠ 诊断</strong>：现有检测器普遍只能报告"移动了"，无法回答"为什么移动"，因果漂移分析仍是空白区。</li>
+<li><strong>延迟标签是实际部署最痛的点</strong>：多数经典检测器假设标签及时到达；欺诈/医疗场景标签延迟数周，检测只能靠代理信号（不确定性/输出分布），误报率显著上升——MUSCATEL（Google，多尺度时间学习）在真实数据集 +15% 准确率属单方报告，未经独立复现。</li>
+<li><strong>对量化场景的适配警告</strong>：金融数据漂移常与 regime 切换耦合（结构性变化 vs 状态切换），ADWIN 类检测器对缓慢 regime 迁移可能系统性迟到；引用前需回测验证。</li>
+</ul>
+<h2 id="_7">一页速查</h2>
+<blockquote>
+<p><strong>问题</strong>：P_t(X,Y) ≠ P_{t+Δt}(X,Y)，旧模型用昨天的世界裁判今天的行为。<br />
+<strong>三维分类</strong>（Yang 2026）：时间维（arbitrary 只能反应 / rhythmic 可预判）× 数据维（representation 漂移修特征对齐 / semantic 漂移修标签边界）× 模型维（遗忘/联邦分叉/策略自反馈）。<br />
+<strong>响应阶梯</strong>：观察 → 调校准 → 重加权 → 更新 adapter → 窗口重训 → 恢复周期专家 → 人工升级，逐级开销数量级递增，过评估门才上线。<br />
+<strong>最小侵入王牌</strong>：AMR 只换 replay buffer 中漂移类的过时样本，效果≈全量重训，开销少数量级级。<br />
+<strong>评测</strong>：KDD 2026 框架 = 真实数据注入 4 类受控漂移 × 50 Monte Carlo，同时评检测质量与时序精度；误报率 vs 延迟不可兼得。<br />
+<strong>三大开放问题</strong>：相关性非诊断 / 适应自带风险 / 有益与有害变化初期同貌。</p>
+</blockquote>
+<h2 id="_8">待深入</h2>
+<ul>
+<li>arXiv:2605.01295 全文精读（本轮只读其综合转述），重点：drift learning 的"预判周期变化"机制如何形式化</li>
+<li>MUSCATEL 的多尺度时间学习具体结构（是否可用于 A 股情绪周期建模）</li>
+<li>联邦学习 heterogeneity drift 的语义同步方案（与 NAS 端侧模型侦察场景的关联）</li>
+</ul>
+<h2 id="_9">来源列表</h2>
+<ol>
+<li>Yang, X., Yu, E., &amp; Lu, J. (2026). <em>Autonomous Drift Learning in Data Streams: A Unified Perspective</em>. arXiv:2605.01295</li>
+<li>Cerqueira, V., Gomes, H. M., et al. (2026). <em>A Framework for Evaluating and Benchmarking Concept Drift Detection Methods</em>. KDD 2026. arXiv:2606.07789, DOI:10.1145/3770855.3819070</li>
+<li>Ashrafee, A. et al. (2025, v2 2026-02). <em>Holistic Continual Learning under Concept Drift with Adaptive Memory Realignment</em>. arXiv:2507.02310, code: github.com/AlifAshrafee/CL-Under-Concept-Drift</li>
+<li>Lu, J. et al. (2019). <em>Learning under Concept Drift: A Review</em>. IEEE TKDE 31(12)（旧基准综述，对照用）</li>
+<li>Medium: <em>When Data Changes: How Autonomous Systems Learn from Concept Drift</em>（2026 综述的工程化转述，含参考架构图）</li>
+</ol>
+</body>
+</html>
