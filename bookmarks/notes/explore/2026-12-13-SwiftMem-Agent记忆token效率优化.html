@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SwiftMem-Agent记忆token效率优化</title>
+
+<meta property="og:title" content="SwiftMem-Agent记忆token效率优化" />
+<meta property="og:type" content="article" />
+<meta property="og:description" content="笔记 | academic" />
+<meta property="og:image" content="https://hpage.top/covers/2026-12-13-SwiftMem-Agent%E8%AE%B0%E5%BF%86token%E6%95%88%E7%8E%87%E4%BC%98%E5%8C%96.png" />
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+SC:wght@400..700&family=Noto+Serif+SC:wght@400..700&family=Space+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=DM+Sans:wght@400..700&family=Outfit:wght@400..700&family=Nunito:wght@400..700&family=Merriweather:wght@400..700&family=Playfair+Display:wght@400..700&family=Source+Sans+3:wght@400..700&family=Source+Serif+4:ital,wght@0,400..700;1,400..700&family=Fira+Code:wght@400..600&display=swap');
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Source Serif 4', 'Noto Serif SC', Georgia, serif;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  line-height: 1.85;
+  font-weight: 450;
+  color: #2c2c2c;
+  background: #faf8f5;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.75em;
+  font-weight: 700;
+  color: #8b1a1a;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0.6em;
+}
+
+/* ═══ 标题正式化（2026-08-19）：衬线字体+紧凑字距+适度收紧行高 ═══ */
+h1 {
+  font-family: 'Noto Serif SC', 'Source Serif 4', Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  font-size: 1.6em;
+}
+
+/* ═══ tag 行（2026-08-19）：原首行 #tag 被误解析为 h1，现降级为小号 chips ═══ */
+.tag-line {
+  font-size: 0.78em;
+  line-height: 2.1;
+  margin: 0 0 0.8em 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 10px;
+  background: #f7f5f0;
+  color: #a0522d;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  font-size: 0.92em;
+  line-height: 1.7;
+  border: 1px solid #a0522d30;
+}
+
+/* ═══ 生成日期徽标（2026-08-19）：tag 行下方 ═══ */
+.note-date {
+  font-size: 0.75em;
+  color: #2c2c2c88;
+  margin: -0.4em 0 1.2em 0;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.02em;
+}
+
+h2 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.35em;
+  font-weight: 600;
+  color: #8b1a1a;
+  margin-top: 1.8em;
+  margin-bottom: 0.5em;
+  border-bottom: 1px solid #e8e0d4;
+  padding-bottom: 6px;
+}
+
+h3 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.12em;
+  font-weight: 600;
+  color: #8b1a1acc;
+  margin-top: 1.4em;
+}
+
+h4 {
+  font-size: 1em;
+  font-weight: 600;
+  color: #8b1a1aaa;
+}
+
+a {
+  color: #8b4513;
+  text-decoration: none;
+  border-bottom: 1px solid #8b451330;
+  transition: border-color 0.2s;
+}
+
+a:hover {
+  border-bottom-color: #8b4513;
+}
+
+code {
+  background: #f7f5f0;
+  color: #9a5b13;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+}
+
+pre {
+  background: #3c3226;
+  color: #f5f0e8;
+  border: none;
+  padding: 20px 24px;
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.6;
+  font-size: 0.88em;
+  margin: 1.2em 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+blockquote {
+  border-left: 4px solid #a0522d;
+  margin: 1.2em 0;
+  padding: 12px 20px;
+  color: #2c2c2ccc;
+  background: #f5f0e8;
+  border-radius: 0 6px 6px 0;
+}
+
+/* ═══ 首块引用=元信息块：字号0.75em对齐日期徽标，日期并入末行（2026-08-20）═══ */
+body > blockquote:first-of-type {
+  font-size: 0.75em;
+  font-style: normal;
+  line-height: 1.7;
+  padding: 8px 16px;
+  margin: 0.6em 0 1.2em 0;
+  opacity: 0.92;
+}
+body > blockquote:first-of-type p { margin: 0.15em 0; }
+body > blockquote:first-of-type .meta-date {
+  font-size: 1em;
+  color: #2c2c2c88;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  letter-spacing: 0.02em;
+  margin: 0.5em 0 0 0;
+}
+
+/* ═══ 有序列表：点缀色序号（Punk微排风）— 数字徽章替代默认数字 ═══ */
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: 2em;
+  margin-bottom: 0.4em;
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #a0522d;
+  background: #a0522d18;
+  border-radius: 999px;
+}
+
+/* ═══ checkbox 任务清单：方框可视化（配合 md2html_batch 的 [ ]→checkbox 转换） ═══ */
+input[type="checkbox"] {
+  accent-color: #a0522d;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.45em;
+  flex-shrink: 0;
+}
+li:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  padding-left: 0;
+  margin-left: 0;
+}
+li:has(> input[type="checkbox"]) input {
+  margin-top: 0.42em;
+}
+
+/* ═══ 图片叙事：图片属于文章叙事的一部分，配呼吸空间 ═══ */
+img {
+  display: block;
+  margin: 1.5em auto;
+  max-width: 100%;
+  border-radius: 8px;
+}
+figure {
+  margin: 1.6em 0;
+}
+
+/* ═══ 代码块 macOS 窗口（Punk微排风）：主题色底 + 红黄绿三点 ═══ */
+pre {
+  position: relative;
+  padding-top: 30px;
+  border-radius: 10px;
+}
+pre::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: 20px 0 0 #febc2e, 40px 0 0 #28c840;
+}
+
+/* ═══ 删除线：失效内容标记（Punk微排） ═══ */
+del {
+  color: #2c2c2c88;
+  text-decoration-color: #a0522daa;
+}
+
+/* ═══ 列表悬挂缩进（修复长文本换行顶格）：适配移动端 + Punk微排序号风 ═══ */
+ul, ol {
+  padding-left: max(1em, min(1.5em, calc((100vw - 320px) * 0.05)));
+}
+li {
+  padding-right: 0.5em;
+  line-height: 1.65;
+}
+li > ul, li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0.3em;
+}
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0 !important;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: max(1.6em, calc((100vw - 320px) * 0.1));
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: clamp(0.7em, 2.5vw, 0.78em);
+  font-weight: 600;
+  color: #a0522d;
+  background: #a0522d18;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* ═══ table：样式化（2026-08-14 修复——曾误设 display:none 导致所有笔记表格隐形） ═══ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.4em 0;
+  font-size: 0.92em;
+  line-height: 1.55;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #e8e0d4;
+  border-radius: 6px;
+  font-feature-settings: 'tnum' 1, 'liga' 0;
+}
+th, td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid #e8e0d4;
+  display: table-cell;
+}
+th {
+  background: #f5f0e8;
+  font-weight: 600;
+  color: #a0522d;
+  border-bottom: 2px solid #a0522d;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #f5f0e880; }
+
+img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 8px 0;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: #e8e0d4;
+  margin: 2.5em 0;
+}
+
+ul, ol {
+  padding-left: 1.6em;
+}
+
+li { margin-bottom: 4px; }
+
+strong { color: #8b1a1a; }
+
+
+        h1 { font-style: italic; }
+        h1::before { content: '§ '; color: #a0522d40; font-size: 0.7em; vertical-align: middle; }
+        
+
+/* 响应式 */
+@media (max-width: 640px) {
+  body { padding: 20px 16px; }
+  h1 { font-size: 1.45em; }
+  h2 { font-size: 1.2em; }
+  pre { padding: 14px 16px; font-size: 0.82em; }
+}
+
+/* 打印优化 */
+@media print {
+  body { background: white; color: black; max-width: 100%; }
+  pre { border: 1px solid #ddd; box-shadow: none; }
+  a { color: #333; border-bottom: none; }
+}
+</style>
+</head>
+<body><!--HPGATE--><script>(function(){
+"use strict";
+if(location.hostname!=="hpage.top"&&location.hostname!=="www.hpage.top")return;
+var S="25b2c244d2406b3ba7a2d9a885b29392",H="63ff3da78c281ed6a51bd4e525de71a2e46012464e9874ca013b3189cbf63730",I=600000,K="hpgate_v2",TTL=600000,bc=null;
+try{bc=new BroadcastChannel("hpgate_bc")}catch(e){}
+try{localStorage.removeItem(K)}catch(e){}
+function load(){try{var v=JSON.parse(sessionStorage.getItem(K)||"null");if(v&&v.h===H&&typeof v.t==="number"&&Date.now()-v.t<TTL)return v}catch(e){}return null}
+function save(t){try{sessionStorage.setItem(K,JSON.stringify({h:H,t:t}))}catch(e){}}
+function drop(){try{sessionStorage.removeItem(K)}catch(e){}}
+function relock(){drop();location.replace(location.pathname+"?_g="+Date.now())}
+function unlockedState(){
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if(d.q===1){var v=load();if(v){try{bc.postMessage({a:1,h:H,t:v.t})}catch(e){}}}};
+function chk(){
+var v=load();
+if(!v){relock();return}
+fetch(location.pathname+"?_g="+Date.now(),{cache:"no-store"})
+.then(function(r){return r.text()})
+.then(function(t){
+var m=t.match(/H="([0-9a-f]{64})"/);
+if(!m||m[1]!==H)relock();
+}).catch(function(){});
+}
+setInterval(chk,60000);
+window.__hpgateCheck=chk;
+}
+var ok=!!load();
+if(ok){unlockedState();return}
+var st=document.createElement("style");
+st.id="hpgate-style";
+st.textContent="body>*:not(#hpgate){display:none!important}body{overflow:hidden!important;background:#0d1020!important}";
+document.head.appendChild(st);
+var o=null,pw=null,err=null,go=null,pending=null;
+function showGate(){
+pending=null;
+o=document.createElement("div");
+o.id="hpgate";
+o.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 50% 40%,#1b2140 0%,#0d1020 60%,#090b16 100%);font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;";
+o.innerHTML='<div style="width:min(360px,86vw);padding:40px 36px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.5);text-align:center;">'
++'<div style="font-size:34px;margin-bottom:10px;">🔐</div>'
++'<div style="color:#e8eaf6;font-size:17px;font-weight:600;letter-spacing:.5px;margin-bottom:22px;">私有知识库 · 访问验证</div>'
++'<input id="hpgate-pw" type="password" autocomplete="off" placeholder="请输入访问密码" style="width:100%;box-sizing:border-box;padding:12px 14px;font-size:16px;color:#e8eaf6;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:10px;outline:none;" />'
++'<div id="hpgate-err" style="color:#ff8a8a;font-size:13px;height:18px;margin:8px 0 2px;"></div>'
++'<button id="hpgate-go" style="width:100%;padding:12px;font-size:15px;font-weight:600;color:#fff;background:linear-gradient(135deg,#5b6ee8,#7c4de8);border:none;border-radius:10px;cursor:pointer;">进入</button>'
++'</div>';
+(document.body||document.documentElement).appendChild(o);
+pw=o.querySelector("#hpgate-pw");err=o.querySelector("#hpgate-err");go=o.querySelector("#hpgate-go");
+go.addEventListener("click",unlock);
+pw.addEventListener("keydown",function(e){if(e.key==="Enter")unlock()});
+setTimeout(function(){try{pw.focus()}catch(e){}},50);
+}
+function pass(broadcast,adoptT){
+var t=adoptT||Date.now();
+save(t);
+if(broadcast&&bc){try{bc.postMessage({u:1,h:H,t:t})}catch(e){}}
+if(pending){try{clearTimeout(pending)}catch(e){}pending=null}
+if(st){st.remove()}
+if(o){o.remove()}
+unlockedState();
+}
+function unlock(){
+var v=pw.value;
+if(!v)return;
+err.textContent="";
+if(!(window.crypto&&crypto.subtle&&window.TextEncoder)){err.textContent="当前环境不支持安全验证，请用 HTTPS 访问";return}
+crypto.subtle.importKey("raw",new TextEncoder().encode(v),{name:"PBKDF2"},false,["deriveBits"]).then(function(k){
+return crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new TextEncoder().encode(S),iterations:I},k,256);
+}).then(function(d){
+var h=Array.prototype.map.call(new Uint8Array(d),function(b){return("0"+b.toString(16)).slice(-2)}).join("");
+if(h===H)pass(true);
+else{err.textContent="密码不正确，请重试";pw.value="";pw.focus()}
+}).catch(function(){err.textContent="验证失败，请重试"});
+}
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if((d.a===1||d.u===1)&&d.h===H&&typeof d.t==="number"&&Date.now()-d.t<TTL)pass(false,d.t)};
+if(bc){try{bc.postMessage({q:1})}catch(e){}}
+if(bc){pending=setTimeout(showGate,300)}else{showGate()}
+})();
+</script><!--/HPGATE-->
+<h1 id="swiftmem-agent-token">SwiftMem 精读：Agent 记忆系统 token 效率优化（内容整理）</h1>
+<blockquote>
+<p><strong>来源</strong>：arXiv (cs.CL / cs.IR)<br />
+<strong>原文链接</strong>：https://arxiv.org/abs/2612.15525<br />
+<strong>作者</strong>：Yang Liu, Zefang Zong, Li Zhang, Fang Liu, Yang Li, Peng Chen<br />
+<strong>记录日期</strong>：2026-12-13</p>
+
+<p class="meta-date">生成日期 2026-12-13</p></blockquote>
+<p><strong>标签</strong>：#Agent记忆 #token效率 #检索优化 #LLM-Agent #精读</p>
+<hr />
+<h2 id="_1">〇、定锚：我的现状与目标</h2>
+<ul>
+<li>我的 Hermes Agent 已有 memorygraph + MEMORY.md 分层记忆体系，痛点与 SwiftMem 论文瞄准的两个问题高度同构：①cron/会话中大量不必要的记忆检索调用（token 浪费）；②检索返回过多无关记忆污染上下文。</li>
+<li>约束：Jetson 本地资源有限，倾向轻量纯文本/文件型方案，反感重型依赖（embedding 服务、图数据库常驻）。</li>
+<li>目标尺度：短期（两周内）评估把「memory probing + 预算化检索子集选择」思想移植到 Hermes 的记忆检索链路；长期观察纯文本记忆是否可替代部分 memorygraph 存储层。</li>
+</ul>
+<h2 id="_2">一、内容整理</h2>
+<h3 id="11-2026">1.1 核心问题：工具型记忆系统的两大开销〔数据，2026〕</h3>
+<ul>
+<li>作者用 20 个 LongMemEval 样本做初步实验：<strong>67% 的检索 turn 没有命中任何相关记忆</strong>（记忆库很小时说明检索本身没必要）；<strong>81% 的返回记忆位于相似度排名尾部</strong>，仅调整检索范围即可排除。</li>
+<li>两个根因：①agent 倾向于在不需要时也调检索工具；②agent 选择的检索范围不当，返回大量无关记忆。→ 都源于 agent 对记忆库当前状态缺乏感知。</li>
+</ul>
+<h3 id="12-swiftmem-2026">1.2 SwiftMem 系统设计〔方法，2026〕</h3>
+<ul>
+<li><strong>存储介质</strong>：纯文本文件，一文件一记忆单元；metadata 含 type 字段，不同 type 存不同位置（如 personal_fact 存 ~/.memories 跨 workspace 共享）。</li>
+<li><strong>三工具集</strong>：</li>
+<li>UpdateMemory：创建/更新/删除，创建时必须提供 title + tags；</li>
+<li>SearchMemory：BM25/Grep 双模式，只返回摘要（memory_id/title/type/tags），按 updated_at 排序；</li>
+<li>ViewMemory：按 id 返回全文。</li>
+<li>后两者构成<strong>渐进式披露</strong>（progressive disclosure）架构——先摘要后全文，两步加载。</li>
+<li><strong>两个状态变量</strong>：</li>
+<li>recently exposed memory set：刚被 Update/Search 暴露的记忆，接下来几轮不再返回（抑制冗余检索）；</li>
+<li>memory activity scores：ViewMemory 调用时升高、随对话进程衰减，与 BM25 分数相乘得加权分。</li>
+</ul>
+<h3 id="13-amss2026">1.3 AMSS：自适应记忆子集选择〔方法，2026〕</h3>
+<ul>
+<li>把「每次 SearchMemory 选哪些记忆返回」建模为整数规划：最大化 期望效用/期望成本 比值。</li>
+<li>关键参数：p_i（agent 后续 View 该记忆的概率，用加权分近似）、v_i（效用）、l_i（摘要 token 数）、L_i（全文 token 数）、M（当前上下文 token 数）。</li>
+<li>成本模型考虑两阶段：search 阶段固定开销 + view 阶段概率性开销 P_V = 1−∏(1−x_i·p_i)；总成本 C=(1+P_V)(M+Σx_i·l_i)+Σx_i·p_i·L_i。</li>
+<li>基效用常数 δ&gt;0：防止「预期效用普遍低时仍检索」。</li>
+<li>求解：N 小则穷举，N 大则贪心近似（每次加入使目标函数提升最大的记忆，直至无改进）。</li>
+<li>与启发式（固定 top-k / 相似度阈值）的区别：显式平衡效用与成本，而非拍脑袋限流。</li>
+</ul>
+<h3 id="14-memory-probing-2026">1.4 前查询中间件：memory probing + 标签增强〔方法，2026〕</h3>
+<ul>
+<li>query 到达后先做轻量探针：与所有记忆的 tags 匹配。</li>
+<li>有匹配 → 标签增强 query → 检索相关摘要 → <strong>直接注入 prompt</strong>（agent 不用自己调工具）；无匹配 → 注入抑制性指令（提示不必检索）。</li>
+<li>agent 仍保留 fallback 调工具的自由（框架不越权）。</li>
+<li>标签增强动机：BM25 无语义权重机制，长句 query 中的噪声词干扰检索；用记忆库 tags 扩展/重写 query 提升命中质量。</li>
+</ul>
+<h3 id="15-2026">1.5 后查询中间件：后台记忆巡检〔方法，2026〕</h3>
+<ul>
+<li>初步实验发现 agent 忙于回复用户，常漏存重要信息。</li>
+<li>每 K 轮触发一次：把最近 K 轮的 query 发给一个一次性 sub-agent（带完整工具集），自主探索记忆库并做增删改。</li>
+<li>类似 Hermes 的 background_review 机制。</li>
+</ul>
+<h3 id="16-2026">1.6 实验结果〔数据，2026〕</h3>
+<ul>
+<li>设置：LongMemEval（115K 子集）+ BEAM（100K 子集），逐 turn 回放；backbone = DeepSeek-V4-Flash-Preview；基线 AgeMem / TA-Mem / RAG(top-5, top-10)，基线的向量相似度统一换成 BM25 保证公平。</li>
+<li>LongMemEval：SwiftMem 总体准确率 <strong>84.5%</strong>（第一），平均输入 <strong>6,362 tokens</strong>（最低，约为第二名 AgeMem 12,797 的一半）。RAG top-10 准确率 77.7% 但需 34,967 tokens。</li>
+<li>BEAM：SwiftMem rubric <strong>67.6%</strong>（与 AgeMem 67.5% 持平第一），token 11,522 vs AgeMem 13,346；TA-Mem 61.0% 但烧 72,261 tokens。</li>
+<li>Token 分布：75 分位仅略高于 AgeMem，须外 outlier 仅 5.4%（最少）——长程部署的稳定性优于单纯平均值。</li>
+<li>消融（LongMemEval）：</li>
+<li>w/o PI（去探针注入）：准确率 84.5→82.2，token +66%，检索调用 1.05→2.53，检索记忆 11.4→17.75；</li>
+<li>w/o AMSS：80.4，token +18%，工具召回记忆 3.79→15.04（范围失控）；</li>
+<li>w/o QE（去标签增强）：79.7（降幅最大），token +8.6%——噪声记忆挤占预算、排挤相关记忆。</li>
+<li>结论：<strong>全交给框架（无 PI）或全交给模型（无 AMSS）都不是最优，两者结合才最好。</strong></li>
+<li>边际收益分析：通过 system prompt 鼓励更多检索轮次构造 high/max 变体，SwiftMem 的边际收益衰减显著慢于 AgeMem。</li>
+</ul>
+<h3 id="17-2026">1.7 局限性〔观点，2026〕</h3>
+<ul>
+<li>BM25 无法匹配语义同形异词，标签只能部分缓解；换 embedding 检索器则标签增强是否仍最优是开放问题。</li>
+<li>现有评测基准的 query 都明显需要记忆，缺少「隐式需要记忆」和「无需记忆」的 query——SwiftMem 的优势场景（省掉不必要检索）反而没被测到，真实增益可能更大。</li>
+<li>只覆盖 personal/domain knowledge 记忆，不含 agent 任务经验记忆（与 skill/self-evolution 研究交叉复杂，留待后续）。</li>
+</ul>
+<h2 id="_3">二、查询拓展</h2>
+<h3 id="21-progressive-disclosure">2.1 progressive disclosure 的来源验证</h3>
+<ul>
+<li>论文引用 Zheng et al. 2026 / Gao et al. 2026 / Li et al. 2026（agent skill 工具设计）〔支持〕——即 Anthropic Claude Skills 的「先 metadata 后 SKILL.md 再 references/」三层加载模式，与 Hermes skill 体系同构，说明 SwiftMem 的记忆设计与 skill 设计共享同一架构原则。</li>
+</ul>
+<h3 id="22-memdecay2607105822026-07-15">2.2 与 MemDecay（2607.10582，2026-07-15 笔记）对照</h3>
+<ul>
+<li>MemDecay 是 KV Cache 层的区域感知驱逐（system 半衰期 10x 于 scratchpad）；SwiftMem 是工具层/文件层的检索范围优化。两者正交：MemDecay 管「已在上下文里的怎么留」，SwiftMem 管「该不该把记忆拉进上下文、拉多少」〔补充〕。</li>
+</ul>
+<h3 id="23-2610419052026-11-03">2.3 检索完整性视角（2610.41905，2026-11-03 笔记）对照</h3>
+<ul>
+<li>该文警告过度压缩检索会伤 completeness；SwiftMem 的 δ 基效用 + fallback 工具调用设计正是对「省过头漏记忆」的防御——论文初步实验也承认简单压 top-k 会增加漏检风险〔支持〕。</li>
+</ul>
+<h2 id="_4">三、归纳总结</h2>
+<h3 id="31">3.1 核心框架：谁该决定「检索多少」？</h3>
+<pre><code>检索决策光谱（SwiftMem 论证的最优点在中间）
+┌─────────────────────────────────────────────┐
+│ 全框架管（固定top-k）    全模型管（agent自决） │
+│   w/o AMSS 80.4%        w/o PI 82.2%         │
+│   token +18%            token +66%           │
+│                                             │
+│      SwiftMem 84.5% / token 最少            │
+│   = 探针给信息 + 注入省工具调用               │
+│   + AMSS 数学化裁剪范围 + fallback 保自由     │
+└─────────────────────────────────────────────┘
+</code></pre>
+<h3 id="32">3.2 三维护筛</h3>
+<ul>
+<li><strong>优点</strong>：架构极简（纯文本 + 3 工具，零外部依赖）；成本模型显式建模（罕见——多数记忆工作只报准确率不报 token 账）；消融拆解到「注入数/工具召回数」双通道，归因干净；证据强度高（两基准 × 三基线 × 三消融 × 边际收益）。</li>
+<li><strong>缺点</strong>：BM25 在多语言/同义改写下会退化，中文场景需验证；p_i 用加权分近似 ViewMemory 概率是循环假设（分数高→被选→被 View→分数更高）；评测 query 全部「明确需要记忆」，其最大卖点场景未被基准覆盖（作者自认）。</li>
+<li><strong>借鉴点</strong>：①检索前的轻量探针（tags 匹配）+ 注入/抑制双指令；②AMSS 的效用/成本比值目标（可直接简化为 top-k 预算公式）；③「最近暴露集合」抑制冗余检索；④每 K 轮后台巡检补漏存。</li>
+</ul>
+<h2 id="_5">四、趋势判断</h2>
+<h3 id="1token">趋势1：记忆系统评测从「准确率唯一」转向「质量×token 双指标」</h3>
+<p>依据：本文（2026-12）双主指标 + AgeMem/TA-Mem 等 2026 年工作均报 token 账；对比 2024 年 LongMemEval 原论文只看准确率。方向：上升。对我：Hermes cron 零 token 心跳、context 预算化路线与此同向，机会。</p>
+<h3 id="2">趋势2：轻量纯文本记忆对重型向量/图记忆的分化反攻</h3>
+<p>依据：SwiftMem（2026-12）明确反对 embedding+图数据库；Claude Skills 渐进披露被广泛采纳（2026）。方向：分化——重检索器保留在超大规模场景，中小规模 agent 记忆回流纯文本+BM25。对我：Jetson 本地跑不动常驻 embedding 服务，纯文本路线正好合身。</p>
+<h3 id="3-skill">趋势3：记忆与 skill/自我进化两大体系将合流</h3>
+<p>依据：作者自述把经验记忆排除是因为涉及 skill 与 self-evolution 研究（Shen &amp; Tamkin 2026 等）；MDSKILL（2026-11 笔记）已在做技能记忆蒸馏。方向：上升，2027 年大概率出现「记忆-技能统一经验库」。对我：Hermes 的 skill + memorygraph 双体系可提前思考统一接口。</p>
+<h2 id="_6">五、关联分析</h2>
+<h3 id="51-memdecay">5.1 与 <a href="2026-07-15-MemDecay.md">MemDecay 记忆驱逐笔记</a> 的关联</h3>
+<ul>
+<li>同属「Agent 记忆效率」主线但层次不同：MemDecay 在 KV Cache 层管驱逐，SwiftMem 在工具层管检索范围。两者可叠加：先 AMSS 决定拉什么进来，再 MemDecay 式衰减决定留多久。</li>
+</ul>
+<h3 id="52-agentopt-pareto">5.2 与 <a href="2026-12-12-AgentOpt-CC-Gittins-Agent模型配置成本质量Pareto选型.md">AgentOpt Pareto 选型笔记</a> 的关联</h3>
+<ul>
+<li>共享「效用/成本显式建模」方法论：AgentOpt 对模型配置做 Pareto 前沿，SwiftMem 对记忆子集做效用/成本比值优化。Hermes 可统一成一个「成本感知决策层」。</li>
+</ul>
+<h3 id="53-hermes">5.3 与 Hermes 自身记忆体系</h3>
+<ul>
+<li>memorygraph 的 recall 默认全量匹配，缺少「本轮是否值得检索」的前置判断；MEMORY.md 30K 上限本质是手工 AMSS。论文的探针+注入模式可直接套在 memorygraph recall 前面。</li>
+</ul>
+<h2 id="_7">六、金句摘录</h2>
+<blockquote>
+<p>「agent 的过度检索与检索范围失当，根源是对记忆库状态缺乏感知——解法是把部分决策权交回记忆系统本身。」</p>
+<p>「消融证明：检索控制全交给框架或全交给模型都不是最优，两者结合才最好。」（w/o PI +66% token，w/o AMSS 范围失控 15.04 条）</p>
+</blockquote>
+<h2 id="_8">七、行动启示与回访</h2>
+<p>我的结论：<strong>保留</strong> AMSS 的效用/成本目标函数思想和探针+注入双指令模式；<strong>放弃</strong> 直接引入（无开源代码，且 memorygraph 语义检索比 BM25 更适合中文场景）；<strong>改造</strong> 把「探针」做成 memorygraph recall 前的 tags/关键词预检，把「AMSS」简化为按 token 预算截断的相关度加权重排。</p>
+<ul>
+<li><strong>行动1</strong>：给 memorygraph recall 加前置探针（tags 匹配→有命中注入摘要，无命中跳过检索并注入抑制提示）。时间：一周内。触发条件：下次会话即可。验收标准：抽 20 个 cron 会话统计检索调用数下降 ≥30% 且任务完成质量不降。</li>
+<li><strong>行动2</strong>：Hermes 记忆检索结果按「分数×摘要 token」做预算截断（简化版 AMSS）。时间：两周内。验收标准：单会话平均记忆注入 token 下降可测。</li>
+<li><strong>回访日期</strong>：2026-12-27（两周）。</li>
+<li><strong>待验证假设/证伪条件</strong>：若加上探针后 cron 任务出现「该用记忆时没检索」导致的行为退化（答错曾记住的偏好/事实），说明 δ/抑制指令过激，需放宽阈值——此为证伪信号。</li>
+</ul>
+<h2 id="_9">八、拓展应用推荐</h2>
+<ul>
+<li>场景A（Hermes skill 检索）：skill 索引扫描加 tags 探针，不相关任务直接跳过 skill 检索，省掉每 turn 的索引加载。</li>
+<li>场景B（cron 任务日志检索）：task-ledger.jsonl 查询前先按日期/项目 tags 探针，避免全量 grep。</li>
+<li>场景C（量化交易盯盘）：stock-monitor 的历史决策检索（error-case-library/experience-bank）可按「股票代码+事件类型」双 tags 探针，只注入相关经验卡。</li>
+<li>场景D（RAG 量化研究）：quant 笔记库检索按 token 预算做 AMSS 式截断，替代固定 top-k。</li>
+</ul>
+<h2 id="_10">九、指南分析</h2>
+<ul>
+<li><strong>方法论价值</strong>：本文的「初步实验先行」结构值得复用——先用 20 个样本量化的两个数字（67%/81%）把问题钉死，再设计机制，最后消融按同样双通道（注入/工具召回）归因。这种「问题量化→机制设计→消融归因同轴对齐」的写法比「直接抛系统」说服力强一个量级。</li>
+<li><strong>可复用判据</strong>：评任何检索/记忆系统先问两个数——「不必要的检索占比」和「返回结果中尾部冗余占比」；消融必须拆到「调用次数」和「单次返回量」两条轴，混合指标会把两个不同根因的问题搅在一起。</li>
+<li><strong>反例警示</strong>：评测基准（LongMemEval/BEAM）query 全部「明确需要记忆」，导致论文最大卖点（省掉无谓检索）无法在主表中体现——设计评测时必须包含「不该触发」的负样本。</li>
+</ul>
+</body>
+</html>
