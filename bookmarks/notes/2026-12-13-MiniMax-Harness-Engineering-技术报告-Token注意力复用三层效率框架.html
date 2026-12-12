@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MiniMax-Harness-Engineering-技术报告-Token注意力复用三层效率框架</title>
+
+<meta property="og:title" content="MiniMax-Harness-Engineering-技术报告-Token注意力复用三层效率框架" />
+<meta property="og:type" content="article" />
+<meta property="og:description" content="笔记 | academic" />
+<meta property="og:image" content="https://hpage.top/covers/academic.png" />
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+SC:wght@400..700&family=Noto+Serif+SC:wght@400..700&family=Space+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=DM+Sans:wght@400..700&family=Outfit:wght@400..700&family=Nunito:wght@400..700&family=Merriweather:wght@400..700&family=Playfair+Display:wght@400..700&family=Source+Sans+3:wght@400..700&family=Source+Serif+4:ital,wght@0,400..700;1,400..700&family=Fira+Code:wght@400..600&display=swap');
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Source Serif 4', 'Noto Serif SC', Georgia, serif;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  line-height: 1.85;
+  font-weight: 450;
+  color: #2c2c2c;
+  background: #faf8f5;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.75em;
+  font-weight: 700;
+  color: #8b1a1a;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0.6em;
+}
+
+/* ═══ 标题正式化（2026-08-19）：衬线字体+紧凑字距+适度收紧行高 ═══ */
+h1 {
+  font-family: 'Noto Serif SC', 'Source Serif 4', Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  font-size: 1.6em;
+}
+
+/* ═══ tag 行（2026-08-19）：原首行 #tag 被误解析为 h1，现降级为小号 chips ═══ */
+.tag-line {
+  font-size: 0.78em;
+  line-height: 2.1;
+  margin: 0 0 0.8em 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 10px;
+  background: #f7f5f0;
+  color: #a0522d;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  font-size: 0.92em;
+  line-height: 1.7;
+  border: 1px solid #a0522d30;
+}
+
+/* ═══ 生成日期徽标（2026-08-19）：tag 行下方 ═══ */
+.note-date {
+  font-size: 0.75em;
+  color: #2c2c2c88;
+  margin: -0.4em 0 1.2em 0;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.02em;
+}
+
+h2 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.35em;
+  font-weight: 600;
+  color: #8b1a1a;
+  margin-top: 1.8em;
+  margin-bottom: 0.5em;
+  border-bottom: 1px solid #e8e0d4;
+  padding-bottom: 6px;
+}
+
+h3 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.12em;
+  font-weight: 600;
+  color: #8b1a1acc;
+  margin-top: 1.4em;
+}
+
+h4 {
+  font-size: 1em;
+  font-weight: 600;
+  color: #8b1a1aaa;
+}
+
+a {
+  color: #8b4513;
+  text-decoration: none;
+  border-bottom: 1px solid #8b451330;
+  transition: border-color 0.2s;
+}
+
+a:hover {
+  border-bottom-color: #8b4513;
+}
+
+code {
+  background: #f7f5f0;
+  color: #9a5b13;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+}
+
+pre {
+  background: #3c3226;
+  color: #f5f0e8;
+  border: none;
+  padding: 20px 24px;
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.6;
+  font-size: 0.88em;
+  margin: 1.2em 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+blockquote {
+  border-left: 4px solid #a0522d;
+  margin: 1.2em 0;
+  padding: 12px 20px;
+  color: #2c2c2ccc;
+  background: #f5f0e8;
+  border-radius: 0 6px 6px 0;
+}
+
+/* ═══ 首块引用=元信息块：字号0.75em对齐日期徽标，日期并入末行（2026-08-20）═══ */
+body > blockquote:first-of-type {
+  font-size: 0.75em;
+  font-style: normal;
+  line-height: 1.7;
+  padding: 8px 16px;
+  margin: 0.6em 0 1.2em 0;
+  opacity: 0.92;
+}
+body > blockquote:first-of-type p { margin: 0.15em 0; }
+body > blockquote:first-of-type .meta-date {
+  font-size: 1em;
+  color: #2c2c2c88;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  letter-spacing: 0.02em;
+  margin: 0.5em 0 0 0;
+}
+
+/* ═══ 有序列表：点缀色序号（Punk微排风）— 数字徽章替代默认数字 ═══ */
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: 2em;
+  margin-bottom: 0.4em;
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #a0522d;
+  background: #a0522d18;
+  border-radius: 999px;
+}
+
+/* ═══ checkbox 任务清单：方框可视化（配合 md2html_batch 的 [ ]→checkbox 转换） ═══ */
+input[type="checkbox"] {
+  accent-color: #a0522d;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.45em;
+  flex-shrink: 0;
+}
+li:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  padding-left: 0;
+  margin-left: 0;
+}
+li:has(> input[type="checkbox"]) input {
+  margin-top: 0.42em;
+}
+
+/* ═══ 图片叙事：图片属于文章叙事的一部分，配呼吸空间 ═══ */
+img {
+  display: block;
+  margin: 1.5em auto;
+  max-width: 100%;
+  border-radius: 8px;
+}
+figure {
+  margin: 1.6em 0;
+}
+
+/* ═══ 代码块 macOS 窗口（Punk微排风）：主题色底 + 红黄绿三点 ═══ */
+pre {
+  position: relative;
+  padding-top: 30px;
+  border-radius: 10px;
+}
+pre::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: 20px 0 0 #febc2e, 40px 0 0 #28c840;
+}
+
+/* ═══ 删除线：失效内容标记（Punk微排） ═══ */
+del {
+  color: #2c2c2c88;
+  text-decoration-color: #a0522daa;
+}
+
+/* ═══ 列表悬挂缩进（修复长文本换行顶格）：适配移动端 + Punk微排序号风 ═══ */
+ul, ol {
+  padding-left: max(1em, min(1.5em, calc((100vw - 320px) * 0.05)));
+}
+li {
+  padding-right: 0.5em;
+  line-height: 1.65;
+}
+li > ul, li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0.3em;
+}
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0 !important;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: max(1.6em, calc((100vw - 320px) * 0.1));
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: clamp(0.7em, 2.5vw, 0.78em);
+  font-weight: 600;
+  color: #a0522d;
+  background: #a0522d18;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* ═══ table：样式化（2026-08-14 修复——曾误设 display:none 导致所有笔记表格隐形） ═══ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.4em 0;
+  font-size: 0.92em;
+  line-height: 1.55;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #e8e0d4;
+  border-radius: 6px;
+  font-feature-settings: 'tnum' 1, 'liga' 0;
+}
+th, td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid #e8e0d4;
+  display: table-cell;
+}
+th {
+  background: #f5f0e8;
+  font-weight: 600;
+  color: #a0522d;
+  border-bottom: 2px solid #a0522d;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #f5f0e880; }
+
+img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 8px 0;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: #e8e0d4;
+  margin: 2.5em 0;
+}
+
+ul, ol {
+  padding-left: 1.6em;
+}
+
+li { margin-bottom: 4px; }
+
+strong { color: #8b1a1a; }
+
+
+        h1 { font-style: italic; }
+        h1::before { content: '§ '; color: #a0522d40; font-size: 0.7em; vertical-align: middle; }
+        
+
+/* 响应式 */
+@media (max-width: 640px) {
+  body { padding: 20px 16px; }
+  h1 { font-size: 1.45em; }
+  h2 { font-size: 1.2em; }
+  pre { padding: 14px 16px; font-size: 0.82em; }
+}
+
+/* 打印优化 */
+@media print {
+  body { background: white; color: black; max-width: 100%; }
+  pre { border: 1px solid #ddd; box-shadow: none; }
+  a { color: #333; border-bottom: none; }
+}
+</style>
+</head>
+<body><!--HPGATE--><script>(function(){
+"use strict";
+if(location.hostname!=="hpage.top"&&location.hostname!=="www.hpage.top")return;
+var S="25b2c244d2406b3ba7a2d9a885b29392",H="63ff3da78c281ed6a51bd4e525de71a2e46012464e9874ca013b3189cbf63730",I=600000,K="hpgate_v2",TTL=600000,bc=null;
+try{bc=new BroadcastChannel("hpgate_bc")}catch(e){}
+try{localStorage.removeItem(K)}catch(e){}
+function load(){try{var v=JSON.parse(sessionStorage.getItem(K)||"null");if(v&&v.h===H&&typeof v.t==="number"&&Date.now()-v.t<TTL)return v}catch(e){}return null}
+function save(t){try{sessionStorage.setItem(K,JSON.stringify({h:H,t:t}))}catch(e){}}
+function drop(){try{sessionStorage.removeItem(K)}catch(e){}}
+function relock(){drop();location.replace(location.pathname+"?_g="+Date.now())}
+function unlockedState(){
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if(d.q===1){var v=load();if(v){try{bc.postMessage({a:1,h:H,t:v.t})}catch(e){}}}};
+function chk(){
+var v=load();
+if(!v){relock();return}
+fetch(location.pathname+"?_g="+Date.now(),{cache:"no-store"})
+.then(function(r){return r.text()})
+.then(function(t){
+var m=t.match(/H="([0-9a-f]{64})"/);
+if(!m||m[1]!==H)relock();
+}).catch(function(){});
+}
+setInterval(chk,60000);
+window.__hpgateCheck=chk;
+}
+var ok=!!load();
+if(ok){unlockedState();return}
+var st=document.createElement("style");
+st.id="hpgate-style";
+st.textContent="body>*:not(#hpgate){display:none!important}body{overflow:hidden!important;background:#0d1020!important}";
+document.head.appendChild(st);
+var o=null,pw=null,err=null,go=null,pending=null;
+function showGate(){
+pending=null;
+o=document.createElement("div");
+o.id="hpgate";
+o.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 50% 40%,#1b2140 0%,#0d1020 60%,#090b16 100%);font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;";
+o.innerHTML='<div style="width:min(360px,86vw);padding:40px 36px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.5);text-align:center;">'
++'<div style="font-size:34px;margin-bottom:10px;">🔐</div>'
++'<div style="color:#e8eaf6;font-size:17px;font-weight:600;letter-spacing:.5px;margin-bottom:22px;">私有知识库 · 访问验证</div>'
++'<input id="hpgate-pw" type="password" autocomplete="off" placeholder="请输入访问密码" style="width:100%;box-sizing:border-box;padding:12px 14px;font-size:16px;color:#e8eaf6;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:10px;outline:none;" />'
++'<div id="hpgate-err" style="color:#ff8a8a;font-size:13px;height:18px;margin:8px 0 2px;"></div>'
++'<button id="hpgate-go" style="width:100%;padding:12px;font-size:15px;font-weight:600;color:#fff;background:linear-gradient(135deg,#5b6ee8,#7c4de8);border:none;border-radius:10px;cursor:pointer;">进入</button>'
++'</div>';
+(document.body||document.documentElement).appendChild(o);
+pw=o.querySelector("#hpgate-pw");err=o.querySelector("#hpgate-err");go=o.querySelector("#hpgate-go");
+go.addEventListener("click",unlock);
+pw.addEventListener("keydown",function(e){if(e.key==="Enter")unlock()});
+setTimeout(function(){try{pw.focus()}catch(e){}},50);
+}
+function pass(broadcast,adoptT){
+var t=adoptT||Date.now();
+save(t);
+if(broadcast&&bc){try{bc.postMessage({u:1,h:H,t:t})}catch(e){}}
+if(pending){try{clearTimeout(pending)}catch(e){}pending=null}
+if(st){st.remove()}
+if(o){o.remove()}
+unlockedState();
+}
+function unlock(){
+var v=pw.value;
+if(!v)return;
+err.textContent="";
+if(!(window.crypto&&crypto.subtle&&window.TextEncoder)){err.textContent="当前环境不支持安全验证，请用 HTTPS 访问";return}
+crypto.subtle.importKey("raw",new TextEncoder().encode(v),{name:"PBKDF2"},false,["deriveBits"]).then(function(k){
+return crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new TextEncoder().encode(S),iterations:I},k,256);
+}).then(function(d){
+var h=Array.prototype.map.call(new Uint8Array(d),function(b){return("0"+b.toString(16)).slice(-2)}).join("");
+if(h===H)pass(true);
+else{err.textContent="密码不正确，请重试";pw.value="";pw.focus()}
+}).catch(function(){err.textContent="验证失败，请重试"});
+}
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if((d.a===1||d.u===1)&&d.h===H&&typeof d.t==="number"&&Date.now()-d.t<TTL)pass(false,d.t)};
+if(bc){try{bc.postMessage({q:1})}catch(e){}}
+if(bc){pending=setTimeout(showGate,300)}else{showGate()}
+})();
+</script><!--/HPGATE-->
+<h1 id="minimax-harness-engineering-token">MiniMax Harness Engineering 技术报告精读：Token/注意力/复用三层效率框架</h1>
+<p><code>#Agent工程</code> <code>#HarnessEngineering</code> <code>#Token效率</code> <code>#上下文压缩</code> <code>#CoordinatorWorker</code> <code>#MiniMax</code> <code>#编码智能体</code></p>
+<blockquote>
+<p>来源：X 推文 @xiaogaifun（小盖，粉丝 6.3k，2026-12-12，likes 288 / bookmarks 273 / views 15k——收藏≥点赞，清单型参考价值信号）<br />
+原始链接：https://x.com/xiaogaifun/status/2131564556057280728<br />
+被转述对象（一手）：MiniMax《MiniMax Code: Harness Engineering for Agent Efficiency》，2026-12-09 发布，53 页，arXiv 2612.13801，核心代码 MIT 开源；配文另提及 DeepSeek Super-Agent 报告（下一代 Agent 设计逻辑，本篇未展开）<br />
+信源分权：推文 = 第三方转述层（个人解读），已对一手报告及多家独立报道交叉核验关键数字（见核验表）<br />
+延伸阅读：[[../2026-12-07-大模型-开源双线MiniMaxM4与Qwen4端侧MoE.md]]（同周发布的 M4 模型本体报告）；[[2026-09-29-Harness-Engineering构建不散架的Agent.md]]（Harness 方法论前置篇）</p>
+
+<p class="meta-date">生成日期 2026-12-13</p></blockquote>
+<h2 id="_1">定锚</h2>
+<ul>
+<li><strong>领域坐标</strong>：Agent 工程 / Harness Engineering / 推理效率工程——LLM 应用层的成本与注意力优化学科</li>
+<li><strong>收录理由</strong>：行业首份把 Harness 效率当作可数学建模、可实验求解问题的系统性技术报告（统一模型检查点 + 统一判分器 + 8 款 Harness 盲测），三层效率框架（Token/注意力/复用）是对"Agent 效率"迄今最完整的度量定义；推文收藏数超过点赞数，属高收藏参考型内容</li>
+<li><strong>场景锚点</strong>：长任务 Agent 的 Token 成本失控、多会话人工盯守疲劳、Skill/MCP 工具定义挤占上下文——三类痛点均有对应机制与量化数据</li>
+</ul>
+<h2 id="_2">内容整理：三层效率框架与对应工程机制</h2>
+<p><strong>核心实验</strong>：同一 M4 checkpoint 装入 8 款主流 Coding Harness（Claude Code、Codex、OpenCode 等）跑 230 项任务（覆盖软件工程/终端/浏览器与桌面操作/深度检索），统一自动判分器盲测。前六名得分差距仅 1.31 个百分点，但单任务 Token 消耗差距达倍数级——<strong>模型决定任务能否完成，Harness 决定任务的成本</strong>。</p>
+<p>MiniMax Code 得分 57.59%，与最高分 Claude Code（58.18%）差 0.59pp（报告判定无统计显著差异）；单任务原始 Token 20.68M vs Claude Code 48.23M（降 57.1%），加权成本降 55.1%。</p>
+<table>
+<thead>
+<tr>
+<th>效率层</th>
+<th>定义</th>
+<th>核心机制</th>
+<th>量化效果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Token 效率</strong></td>
+<td>保证质量前提下减少计算开销</td>
+<td>①工具定义按需加载（32 个 MCP/162 工具定义约 4.6 万 Token→保留高频核心工具完整定义+精简目录，用时再检索）②PTC 程序化工具调用（模型写 JS 在沙箱批量调工具，只回传所需结果，砍掉逐轮模型决策）③前缀缓存保护（两次压缩间冻结系统提示词/工具定义/Skill 目录，中途新增只末尾追加通知，下次压缩统一更新）④压缩时机提前（95%/80%/70%/60% 对照实验，60% 触发 Token 成本最低且得分无明显下降；用户重要约束独立存储+原始对话可检索兜底）⑤Browser/Computer Use 精简（连续操作代码化批量执行+只回传可操作元素）</td>
+<td>⑤Browser Use Token 降 40%、Computer Use 降 51% 且得分反升（推文口径）；官方机制名 Window Freeze/Compact History/Tool Search/Multi-step Programs，多模型对照 1.8~3.5 倍效率提升；浏览器/桌面操作模型请求 132→26 次</td>
+</tr>
+<tr>
+<td><strong>注意力效率</strong></td>
+<td>减少人在监督/协调 Agent 中的时间精力投入</td>
+<td>Bunny Coordinator Agent：用户只保持一个会话，任务拆解/分配/进度/验收全由 Bunny 负责，最多同时调度 20 项任务，各任务独立 Session 但用户无需切换</td>
+<td>Coordinator 消耗约 10% Token、Worker 90%；Worker 路由到 Flash 级轻量模型，总成本降 55%~77%；配 45 维度注意力量化协议</td>
+</tr>
+<tr>
+<td><strong>复用效率</strong></td>
+<td>已解决问题/跑通流程沉淀为可复用能力</td>
+<td>①Creator Skill 自然语言创建 Plugin/Mini App ②Plugin 统一封装/审核/版本管理/自动更新 ③执行中发现缺能力主动搜 Marketplace 推荐 ④工具按需加载+Skill 描述 Token 预算降低持有成本 ⑤Mini App 封装工具+图形界面，人机共同操作</td>
+<td>定性为主，报告自述杠杆层未给实测回报率</td>
+</tr>
+</tbody>
+</table>
+<p><strong>被推文省略的关键增量</strong>（一手报告与独立解读补齐）：</p>
+<ol>
+<li><strong>57% 的节省有参照系陷阱</strong>：57.1% 是对 Claude Code（8 家中 Token 消耗最高者）的对比；对 Codex 仅省 3.0%（计缓存折扣后 0.4%）。MiniMax Code 在 8 家中 Token 消耗第二低（仅次于 oh-my-pi，而 pi 也是得分最低的两家之一）。「帕累托前沿」是准确表述，「省 57%」不是普遍规律</li>
+<li><strong>机制会被更强模型吸收</strong>：替模型打补丁的机制（如参数修复，M3.1-Flash 上调用错误率 3.15%→0.46%）在 M4 上基本失效；但<strong>降低上下文开销的机制在三个模型上增益都在（1.85~2.02 倍）</strong>——这是区分"值得做进 Harness 的优化"与"会被下一代模型淘汰的优化"的判据</li>
+<li><strong>注意力层的测量局限</strong>：报告自述未测真人，注意力消耗按阅读/打字速率从文本量折算（扫了 45 组参数方向不变）；杠杆层无实测回报率</li>
+<li><strong>厂商自测的独立旁证缺位</strong>：科技作者 JP Caparas 小规模独立复测（3 框架×2 任务）结果与宣传不一致（错误修复任务 Claude Code 最省），虽不足以推翻 230 任务研究，但说明节省比例不能当普遍规律引用</li>
+<li><strong>命名与体系</strong>：报告明确 Harness = 组织上下文/执行工具调用/管理环境反馈/任务状态与权限的执行外壳；"上下文税"（多轮执行中历史平方级增长反复计费）是 Token 层的核心靶点</li>
+</ol>
+<p><strong>推文 vs 一手核验表</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>推文声称</th>
+<th>核验结果</th>
+<th>依据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>8 款 Harness / 230 任务 / 同一 M4</td>
+<td>✅ 吻合</td>
+<td>arXiv 摘要 + 凤凰/品玩/sohu 多源</td>
+</tr>
+<tr>
+<td>前六名得分差 ≤1.31pp</td>
+<td>✅ 吻合</td>
+<td>aicoder 技术分析引报告</td>
+</tr>
+<tr>
+<td>Token 消耗最高差 2.3 倍</td>
+<td>⚠️ 口径差：前六名内 48.23M/20.68M≈2.33×（推文口径成立）；全部 8 款 17.35M→48.23M≈2.8×（知乎/报道口径）</td>
+<td>两口径均有一手数字支撑，禁混用</td>
+</tr>
+<tr>
+<td>压缩时机 60% 最优</td>
+<td>✅ 吻合</td>
+<td>龙虾智能体报道"压缩线提前到 60%"</td>
+</tr>
+<tr>
+<td>工具变更缓存保护</td>
+<td>✅ 吻合（官方口径：工具变更导致的缓存未命中减少超 95%）</td>
+<td>龙虾智能体引报告</td>
+</tr>
+<tr>
+<td>Browser/Computer Use 降 40%/51%</td>
+<td>⚠️ 未在已抓取来源逐字命中，量级与"132→26 次请求、15.9M→1.43M Token"的官方数据方向一致</td>
+<td>sohu/一 scoop 引报告</td>
+</tr>
+<tr>
+<td>Bunny 调度 20 任务</td>
+<td>⚠️ 未逐字命中（Coordinator+Worker 架构、90/10 Token 分配已核实）</td>
+<td>搜狐深度解读</td>
+</tr>
+</tbody>
+</table>
+<h2 id="_3">查询拓展</h2>
+<ul>
+<li>一手全文：<code>arxiv.org/html/2612.13801v1</code>（53 页，含 45 维注意力协议附录 F.2 六种 Bunny 模型组合对照）</li>
+<li>开源仓库：MiniMax Code 核心代码 MIT 协议（可复现实验与机制实现）</li>
+<li>相关检索词：Harness Engineering / Context Tax 上下文税 / Programmatic Tool Calling / Prefix Cache Freeze / Coordinator-Worker 架构 / Attention Efficiency 度量</li>
+<li>后续可挖：DeepSeek Super-Agent 报告（推文点名并列的另一半，注意力效率主题在 DeepSeek 文中重点探讨，本库尚未收录）</li>
+</ul>
+<h2 id="_4">归纳总结</h2>
+<ol>
+<li><strong>Agent 效率的完整定义是三层乘积</strong>：Token 效率（省算力）× 注意力效率（省人）× 复用效率（省重复）。行业日常语境的"Agent 效率"默认只是 Token 效率，这是普遍的度量缺失</li>
+<li><strong>Harness 决定成本下限</strong>：模型能力相同的前提下，得分贴在一起而成本差近 3 倍——优化 Agent 经济性的杠杆在执行外壳层，不全在换更强模型或压 API 价格</li>
+<li><strong>可持久的优化 vs 被吸收的优化</strong>：降低上下文开销的机制跨模型增益稳定（1.85~2.02×），替模型打补丁的机制会被下一代模型吸收——判断一个 Harness 优化值不值得做，先问它属于哪类</li>
+<li><strong>缓存友好的上下文管理是最大单点</strong>：变化的信息放上下文末尾、压缩时机从"快满"提前到 60%、用户约束独立存储+原文可检索——这套组合拳同时解决了"该省的省了、不该丢的没丢"</li>
+<li><strong>注意力税是真实成本</strong>：并行 Agent 数量的瓶颈不是算力是人的会话管理带宽；Coordinator 一层抽象（人只看一个界面）是行业收敛方向</li>
+</ol>
+<h2 id="_5">趋势判断</h2>
+<ul>
+<li><strong>Harness 从经验调优走向定量科学</strong>：年初"harness 是套壳"→2 月 LangChain 只改 harness 进 Terminal Bench 前五→9 月第三方评测同模型换 9 款 harness 单任务成本差 17 倍→12 月 MiniMax 首次给出目标函数+判定规则+统一口径盲测。知乎评语：厂商拿自家线上产品用统一口径摆齐八家还公开判分规则，属头一回</li>
+<li><strong>Coordinator+Worker 非对称架构成为多 Agent 默认形态</strong>：90/10 Token 分配 + 强模型管协调、Flash 管执行（成本降 55%~77%），与 DeepSeek Super-Agent 的注意力层讨论同向收敛</li>
+<li><strong>效率评估范式转变</strong>：从单看任务得分 → 得分×Token 成本×人工介入次数的三元评估（帕累托前沿定位），预计将成为 Coding Agent 评测的标配口径</li>
+<li>⚪ 以上趋势判断含推文作者与知乎答主观点分权，厂商自测数据的普遍性待独立大规模复现</li>
+</ul>
+<h2 id="_6">关联分析</h2>
+<ul>
+<li>与 [[../2026-12-07-大模型-开源双线MiniMaxM4与Qwen4端侧MoE.md]] 互链：M4 模型报告标题"在算力约束下扩展模型智能"，本篇一句话"在成本和注意力约束下交付智能"——同一研究思路（先承认约束→定义指标→实验求解）在模型层与 Harness 层的两次应用</li>
+<li>与 Harness Engineering 系列笔记（2026-09-29 构建不散架的 Agent、2026-08-25 长时运行 Agent 与开源 Harness 等 50+ 篇）的关系：本篇是该系列迄今<strong>唯一带统一口径对照实验数据</strong>的一手工程报告，系列内"Harness 才重要"的经验判断首次获得量化支撑</li>
+<li>与本系统（Hermes Agent）直接相关两处：①工具目录按需加载 = Hermes 的 tool_search 延迟加载机制同一设计模式（扩展工具超阈值只留精简目录，用时再检索完整定义）；②压缩时独立存储用户重要约束 = Hermes 的 L1 铁律/用户档案不受上下文压缩影响的既有设计。两处属于"降低上下文开销"类，按报告判据是跨模型持久的优化方向</li>
+</ul>
+<h2 id="_7">拓展应用推荐</h2>
+<ul>
+<li><strong>读一手报告补充推文未覆盖的工程细节</strong>：PTC 沙箱实现、45 维注意力协议构成、非劣性质量门（non-inferiority gate）判定规则——这三块是落地自建 Harness 时最可能直接抄的</li>
+<li><strong>复用其度量框架审计自有 Agent</strong>：给现有 Agent 工作流补一张三元效率表（单任务 Token / 人工介入次数 / 可复用组件占比），先测量再优化</li>
+<li><strong>对照阅读 DeepSeek Super-Agent 报告</strong>：两篇并读覆盖"下一代 Agent 设计逻辑"与"现阶段工程优化"两个层次</li>
+</ul>
+<h2 id="_8">指南分析</h2>
+<p>若要把报告机制落地到自建 Agent/Harness，按投入产出排序：</p>
+<table>
+<thead>
+<tr>
+<th>优先级</th>
+<th>动作</th>
+<th>判据/验收</th>
+<th>风险</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P0</td>
+<td>前缀缓存保护：压缩间冻结系统提示词/工具目录，新增能力只追加到末尾</td>
+<td>缓存命中率上升（官方口径工具变更未命中降 &gt;95%）</td>
+<td>需要压缩时机与冻结策略配合</td>
+</tr>
+<tr>
+<td>P0</td>
+<td>压缩阈值实验：在自己的任务集上跑 95%/80%/70%/60% 对照</td>
+<td>Token 成本最低且任务得分非劣</td>
+<td>压缩丢信息需兜底（约束独立存储+原文可检索）</td>
+</tr>
+<tr>
+<td>P1</td>
+<td>扩展工具按需加载</td>
+<td>工具定义 Token 占用降到阈值以下</td>
+<td>检索延迟换上下文空间，高频工具须白名单</td>
+</tr>
+<tr>
+<td>P1</td>
+<td>高频重复操作代码化（PTC 模式）</td>
+<td>模型请求次数下降（官方 132→26）</td>
+<td>沙箱安全边界要先行</td>
+</tr>
+<tr>
+<td>P2</td>
+<td>Coordinator 单会话收口多任务</td>
+<td>人工切换会话次数下降</td>
+<td>注意力折算协议未测真人，收益自行标定</td>
+</tr>
+<tr>
+<td>P2</td>
+<td>Skill/Plugin 沉淀与 Marketplace 化</td>
+<td>重复任务边际成本下降</td>
+<td>报告自述杠杆层无实测回报率，先小范围试点</td>
+</tr>
+</tbody>
+</table>
+<p><strong>未经拍板不动自建管线代码</strong>——本表是决策材料，非执行清单。</p>
+<h2 id="_9">行动与回访</h2>
+<ul>
+<li>已执行：推文全文提取+一手报告溯源（arXiv 2612.13801 定位+关键数字交叉核验 8 项）</li>
+<li>待办：精读一手报告 53 页全文（重点 3.5 Compaction、4.4 模型配对、45 维协议），补 PTC 沙箱与非劣性门禁细节入本篇增量块</li>
+<li>证伪条件/验收：①若后续独立大规模复现（非厂商自测）推翻"同得分差成本"结论，本篇核心框架降权改写；②JP Caparas 型小样本独立测试若扩展成可复现基准且方向相反，"省 57%"按 Claude Code 特例定档；③回访点：DeepSeek Super-Agent 报告收录后并读更新趋势判断</li>
+</ul>
+</body>
+</html>
