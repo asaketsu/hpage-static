@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>模型训练-OPD对比信号设计-弱教师悖论与规则约束蒸馏</title>
+
+<meta property="og:title" content="模型训练-OPD对比信号设计-弱教师悖论与规则约束蒸馏" />
+<meta property="og:type" content="article" />
+<meta property="og:description" content="笔记 | tech-blue" />
+<meta property="og:image" content="https://hpage.top/covers/tech-blue.png" />
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+SC:wght@400..700&family=Noto+Serif+SC:wght@400..700&family=Space+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=DM+Sans:wght@400..700&family=Outfit:wght@400..700&family=Nunito:wght@400..700&family=Merriweather:wght@400..700&family=Playfair+Display:wght@400..700&family=Source+Sans+3:wght@400..700&family=Source+Serif+4:ital,wght@0,400..700;1,400..700&family=Fira+Code:wght@400..600&display=swap');
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Inter', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  line-height: 1.85;
+  font-weight: 450;
+  color: #1e293b;
+  background: #f0f4ff;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.75em;
+  font-weight: 700;
+  color: #1e1b4b;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0.6em;
+}
+
+/* ═══ 标题正式化（2026-08-19）：衬线字体+紧凑字距+适度收紧行高 ═══ */
+h1 {
+  font-family: 'Noto Serif SC', 'Source Serif 4', Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  font-size: 1.6em;
+}
+
+/* ═══ tag 行（2026-08-19）：原首行 #tag 被误解析为 h1，现降级为小号 chips ═══ */
+.tag-line {
+  font-size: 0.78em;
+  line-height: 2.1;
+  margin: 0 0 0.8em 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 10px;
+  background: #f1f0ff;
+  color: #7c3aed;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  font-size: 0.92em;
+  line-height: 1.7;
+  border: 1px solid #7c3aed30;
+}
+
+/* ═══ 生成日期徽标（2026-08-19）：tag 行下方 ═══ */
+.note-date {
+  font-size: 0.75em;
+  color: #1e293b88;
+  margin: -0.4em 0 1.2em 0;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.02em;
+}
+
+h2 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.35em;
+  font-weight: 600;
+  color: #1e1b4b;
+  margin-top: 1.8em;
+  margin-bottom: 0.5em;
+  border-bottom: 1px solid #e0e7ff;
+  padding-bottom: 6px;
+}
+
+h3 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.12em;
+  font-weight: 600;
+  color: #1e1b4bcc;
+  margin-top: 1.4em;
+}
+
+h4 {
+  font-size: 1em;
+  font-weight: 600;
+  color: #1e1b4baa;
+}
+
+a {
+  color: #6d28d9;
+  text-decoration: none;
+  border-bottom: 1px solid #6d28d930;
+  transition: border-color 0.2s;
+}
+
+a:hover {
+  border-bottom-color: #6d28d9;
+}
+
+code {
+  background: #f1f0ff;
+  color: #7c3aed;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+}
+
+pre {
+  background: #1e1b4b;
+  color: #e0e7ff;
+  border: none;
+  padding: 20px 24px;
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.6;
+  font-size: 0.88em;
+  margin: 1.2em 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+blockquote {
+  border-left: 4px solid #7c3aed;
+  margin: 1.2em 0;
+  padding: 12px 20px;
+  color: #1e293bcc;
+  background: #ede9fe;
+  border-radius: 0 6px 6px 0;
+}
+
+/* ═══ 首块引用=元信息块：字号0.75em对齐日期徽标，日期并入末行（2026-08-20）═══ */
+body > blockquote:first-of-type {
+  font-size: 0.75em;
+  font-style: normal;
+  line-height: 1.7;
+  padding: 8px 16px;
+  margin: 0.6em 0 1.2em 0;
+  opacity: 0.92;
+}
+body > blockquote:first-of-type p { margin: 0.15em 0; }
+body > blockquote:first-of-type .meta-date {
+  font-size: 1em;
+  color: #1e293b88;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  letter-spacing: 0.02em;
+  margin: 0.5em 0 0 0;
+}
+
+/* ═══ 有序列表：点缀色序号（Punk微排风）— 数字徽章替代默认数字 ═══ */
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: 2em;
+  margin-bottom: 0.4em;
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #7c3aed;
+  background: #7c3aed18;
+  border-radius: 999px;
+}
+
+/* ═══ checkbox 任务清单：方框可视化（配合 md2html_batch 的 [ ]→checkbox 转换） ═══ */
+input[type="checkbox"] {
+  accent-color: #7c3aed;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.45em;
+  flex-shrink: 0;
+}
+li:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  padding-left: 0;
+  margin-left: 0;
+}
+li:has(> input[type="checkbox"]) input {
+  margin-top: 0.42em;
+}
+
+/* ═══ 图片叙事：图片属于文章叙事的一部分，配呼吸空间 ═══ */
+img {
+  display: block;
+  margin: 1.5em auto;
+  max-width: 100%;
+  border-radius: 8px;
+}
+figure {
+  margin: 1.6em 0;
+}
+
+/* ═══ 代码块 macOS 窗口（Punk微排风）：主题色底 + 红黄绿三点 ═══ */
+pre {
+  position: relative;
+  padding-top: 30px;
+  border-radius: 10px;
+}
+pre::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: 20px 0 0 #febc2e, 40px 0 0 #28c840;
+}
+
+/* ═══ 删除线：失效内容标记（Punk微排） ═══ */
+del {
+  color: #1e293b88;
+  text-decoration-color: #7c3aedaa;
+}
+
+/* ═══ 列表悬挂缩进（修复长文本换行顶格）：适配移动端 + Punk微排序号风 ═══ */
+ul, ol {
+  padding-left: max(1em, min(1.5em, calc((100vw - 320px) * 0.05)));
+}
+li {
+  padding-right: 0.5em;
+  line-height: 1.65;
+}
+li > ul, li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0.3em;
+}
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0 !important;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: max(1.6em, calc((100vw - 320px) * 0.1));
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: clamp(0.7em, 2.5vw, 0.78em);
+  font-weight: 600;
+  color: #7c3aed;
+  background: #7c3aed18;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* ═══ table：样式化（2026-08-14 修复——曾误设 display:none 导致所有笔记表格隐形） ═══ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.4em 0;
+  font-size: 0.92em;
+  line-height: 1.55;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #e0e7ff;
+  border-radius: 6px;
+  font-feature-settings: 'tnum' 1, 'liga' 0;
+}
+th, td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid #e0e7ff;
+  display: table-cell;
+}
+th {
+  background: #ede9fe;
+  font-weight: 600;
+  color: #7c3aed;
+  border-bottom: 2px solid #7c3aed;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #ede9fe80; }
+
+img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 8px 0;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: #e0e7ff;
+  margin: 2.5em 0;
+}
+
+ul, ol {
+  padding-left: 1.6em;
+}
+
+li { margin-bottom: 4px; }
+
+strong { color: #1e1b4b; }
+
+
+
+/* 响应式 */
+@media (max-width: 640px) {
+  body { padding: 20px 16px; }
+  h1 { font-size: 1.45em; }
+  h2 { font-size: 1.2em; }
+  pre { padding: 14px 16px; font-size: 0.82em; }
+}
+
+/* 打印优化 */
+@media print {
+  body { background: white; color: black; max-width: 100%; }
+  pre { border: 1px solid #ddd; box-shadow: none; }
+  a { color: #333; border-bottom: none; }
+}
+</style>
+</head>
+<body><!--HPGATE--><script>(function(){
+"use strict";
+if(location.hostname!=="hpage.top"&&location.hostname!=="www.hpage.top")return;
+var S="25b2c244d2406b3ba7a2d9a885b29392",H="63ff3da78c281ed6a51bd4e525de71a2e46012464e9874ca013b3189cbf63730",I=600000,K="hpgate_v2",TTL=600000,bc=null;
+try{bc=new BroadcastChannel("hpgate_bc")}catch(e){}
+try{localStorage.removeItem(K)}catch(e){}
+function load(){try{var v=JSON.parse(sessionStorage.getItem(K)||"null");if(v&&v.h===H&&typeof v.t==="number"&&Date.now()-v.t<TTL)return v}catch(e){}return null}
+function save(t){try{sessionStorage.setItem(K,JSON.stringify({h:H,t:t}))}catch(e){}}
+function drop(){try{sessionStorage.removeItem(K)}catch(e){}}
+function relock(){drop();location.replace(location.pathname+"?_g="+Date.now())}
+function unlockedState(){
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if(d.q===1){var v=load();if(v){try{bc.postMessage({a:1,h:H,t:v.t})}catch(e){}}}};
+function chk(){
+var v=load();
+if(!v){relock();return}
+fetch(location.pathname+"?_g="+Date.now(),{cache:"no-store"})
+.then(function(r){return r.text()})
+.then(function(t){
+var m=t.match(/H="([0-9a-f]{64})"/);
+if(!m||m[1]!==H)relock();
+}).catch(function(){});
+}
+setInterval(chk,60000);
+window.__hpgateCheck=chk;
+}
+var ok=!!load();
+if(ok){unlockedState();return}
+var st=document.createElement("style");
+st.id="hpgate-style";
+st.textContent="body>*:not(#hpgate){display:none!important}body{overflow:hidden!important;background:#0d1020!important}";
+document.head.appendChild(st);
+var o=null,pw=null,err=null,go=null,pending=null;
+function showGate(){
+pending=null;
+o=document.createElement("div");
+o.id="hpgate";
+o.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 50% 40%,#1b2140 0%,#0d1020 60%,#090b16 100%);font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;";
+o.innerHTML='<div style="width:min(360px,86vw);padding:40px 36px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.5);text-align:center;">'
++'<div style="font-size:34px;margin-bottom:10px;">🔐</div>'
++'<div style="color:#e8eaf6;font-size:17px;font-weight:600;letter-spacing:.5px;margin-bottom:22px;">私有知识库 · 访问验证</div>'
++'<input id="hpgate-pw" type="password" autocomplete="off" placeholder="请输入访问密码" style="width:100%;box-sizing:border-box;padding:12px 14px;font-size:16px;color:#e8eaf6;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:10px;outline:none;" />'
++'<div id="hpgate-err" style="color:#ff8a8a;font-size:13px;height:18px;margin:8px 0 2px;"></div>'
++'<button id="hpgate-go" style="width:100%;padding:12px;font-size:15px;font-weight:600;color:#fff;background:linear-gradient(135deg,#5b6ee8,#7c4de8);border:none;border-radius:10px;cursor:pointer;">进入</button>'
++'</div>';
+(document.body||document.documentElement).appendChild(o);
+pw=o.querySelector("#hpgate-pw");err=o.querySelector("#hpgate-err");go=o.querySelector("#hpgate-go");
+go.addEventListener("click",unlock);
+pw.addEventListener("keydown",function(e){if(e.key==="Enter")unlock()});
+setTimeout(function(){try{pw.focus()}catch(e){}},50);
+}
+function pass(broadcast,adoptT){
+var t=adoptT||Date.now();
+save(t);
+if(broadcast&&bc){try{bc.postMessage({u:1,h:H,t:t})}catch(e){}}
+if(pending){try{clearTimeout(pending)}catch(e){}pending=null}
+if(st){st.remove()}
+if(o){o.remove()}
+unlockedState();
+}
+function unlock(){
+var v=pw.value;
+if(!v)return;
+err.textContent="";
+if(!(window.crypto&&crypto.subtle&&window.TextEncoder)){err.textContent="当前环境不支持安全验证，请用 HTTPS 访问";return}
+crypto.subtle.importKey("raw",new TextEncoder().encode(v),{name:"PBKDF2"},false,["deriveBits"]).then(function(k){
+return crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new TextEncoder().encode(S),iterations:I},k,256);
+}).then(function(d){
+var h=Array.prototype.map.call(new Uint8Array(d),function(b){return("0"+b.toString(16)).slice(-2)}).join("");
+if(h===H)pass(true);
+else{err.textContent="密码不正确，请重试";pw.value="";pw.focus()}
+}).catch(function(){err.textContent="验证失败，请重试"});
+}
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if((d.a===1||d.u===1)&&d.h===H&&typeof d.t==="number"&&Date.now()-d.t<TTL)pass(false,d.t)};
+if(bc){try{bc.postMessage({q:1})}catch(e){}}
+if(bc){pending=setTimeout(showGate,300)}else{showGate()}
+})();
+</script><!--/HPGATE-->
+<h1 id="opd">模型训练 — OPD 对比信号设计前沿：弱教师悖论与规则约束蒸馏</h1>
+<blockquote>
+<p>探索日期 2026-12-14 | 兴趣等级 L3（固定核心词·模型训练） | 来源 5 篇 arXiv + 1 综述博客 | 前序笔记: <code>explore/2026-07-29-Agent蒸馏与长程规划2026-MAD-OPD与Physics-of-Planning.md</code>、<code>explore/2026-12-10-Agent训练新范式-TTRL测试时强化学习三代演进.md</code>、<code>explore/2026-12-13-端侧模型侦察-QUASAR-QAT量化感知训练全档.md</code></p>
+
+<p class="meta-date">生成日期 2026-12-14</p></blockquote>
+<h2 id="_1">摘要</h2>
+<p>On-Policy Distillation（OPD，Thinking Machines Lu 2025 提出的"学生在自己轨迹上被教师逐 token 打分"范式）在 2026 年 11-12 月进入<strong>对比信号精细化</strong>阶段：单纯 KL(π_θ‖π_T) 信号被证明混入大量任务无关成分，衍生出五个正交修复方向——强/弱教师对比（cOPD）、RL教师 vs pre-RL基座对比（Direct-OPD/OPD²）、轻/重推理指令对比（COPD）、问题条件对比（CCE-OPD）、规则约束对比（RC-OPD）。同期同族 OPD 缩放律（arXiv 2609.32722）给出反直觉实证：<strong>弱教师教强学生反而更好，小教师优于大教师</strong>。</p>
+<h2 id="_2">关键发现</h2>
+<h3 id="1-opd-kl-rl">1. OPD 统一形式化：一切现有方法都是 KL-正则化 RL 的特例</h3>
+<p>arXiv 2612.15491（Let's Fail Step by Step, 12-09）给出统一视角：</p>
+<pre><code>max_θ  E[ r(x,y) ]  −  β · KL[ π_θ ‖ π_ref ]
+  OPD:      β=1, π_ref=学生初始策略  →  退化为 min KL[π_θ‖π_T]
+  G-OPD:    不固定 β=1
+  Direct-OPD / OPD²: 把对比对象换成 (RL教师 − pre-RL基座)
+</code></pre>
+<p>核心批评：对比奖励 <code>log π_T − log π_ref</code> 反映的是教师与初始策略的<strong>全部差异</strong>，其中与任务奖励 r 无关的部分（风格、冗长、格式偏好）都被当成了教学信号。</p>
+<h3 id="2">2. 弱教师悖论：小教师教得更好（同族缩放律）</h3>
+<p>arXiv 2609.32722（HF 329 赞，7-10月蒸馏类最高）用 Qwen2.5 0.5B–14B 数学 RL 教师交错蒸馏：</p>
+<ul>
+<li>早期学生准确率与 √KL（偏离初始化的距离）近似线性：25 组运行 R²=0.932–0.988</li>
+<li><strong>弱教师 → 强学生</strong>：学生最终超过教师本身</li>
+<li>同等准确率下<strong>小教师教学更好</strong>：教师规模幂律指数 β = −0.27</li>
+<li>用教师答案先做 SFT 引导（bootstrap）对弱教师→强学生组合<strong>显著有害</strong>：0.5B 教师配 3B/7B/14B 学生分别 −6.6/−15.7/−19.4 分</li>
+<li>同族 OPD 与学生直接做 RL 的最终成绩差 &lt; 0.5 分（全部 5 个尺寸）——印证 12-10 TTRL 笔记中"RL 是选择不是创造"的主题：RL 改变的只是稀有决策点，教师分布直接教这些决策点即可到达同一位置</li>
+</ul>
+<h3 id="3-11-20-12-09">3. 对比信号五分支（11-20 至 12-09 密集出现）</h3>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th>对比对象</th>
+<th>修复的问题</th>
+<th>实测</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>cOPD（2611.28359）</td>
+<td>强教师 vs 弱教师 vs 学生三方</td>
+<td>双支路监督：正支强化有益偏好，负支抑制有害偏好</td>
+<td>理想化模型下解释 token 候选筛选</td>
+</tr>
+<tr>
+<td>COPD（2607.19046）</td>
+<td>轻/重思考指令下同一教师打分</td>
+<td>学简洁推理而非模仿单一分布</td>
+<td>非单调性验证教师-学生思维模式需兼容</td>
+</tr>
+<tr>
+<td>CCE-OPD（2610.21195）</td>
+<td>完整问题 vs 掩码条件的问题</td>
+<td>教师在学生前缀上偏好违反题设的续写</td>
+<td>无效续写偏好率 27.0%→16.0%</td>
+</tr>
+<tr>
+<td>RC-OPD（12-09）</td>
+<td>总决策得分 vs 支持规则得分</td>
+<td>冻结教师整体决策高分但规则低分的自相矛盾</td>
+<td>规则治理任务</td>
+</tr>
+<tr>
+<td>2612.15491</td>
+<td>可靠的"更差教师"</td>
+<td>证明对比中的负信号须来自可靠失败路径</td>
+<td>对比蒸馏优于 On-Policy Distillation 基线</td>
+</tr>
+</tbody>
+</table>
+<h3 id="4-ai">4. 附带收获：AI 生成文本污染预训练数据的定量缩放律</h3>
+<p>arXiv 2609.40295（UMD &amp; Pangram）：FineWeb 过滤后 token 中 AI 文本占比 2024-06 为 10.1% → 2026-08 达 31.1%，且质量过滤器<strong>更偏好放行 AI 文本</strong>（FineWeb 管线 2.3×、DCLM 9.8×）。800 个模型（19.9M–973M）训练实证：<strong>human tokens/param &lt; 10 时 AI token 降 loss，&gt; 20（Chinchilla 最优）时反而升 loss</strong>。验证集混入 22% AI 文本时，95.5% 的有害训练现象会被误读为改进——验证集必须按人/AI 分离。</p>
+<h2 id="_3">与现有工作的关联</h2>
+<ul>
+<li><strong>与 12-10 TTRL 笔记</strong>：TTRL 第三代（自反思/流式）与本篇同属"RL 信号替代物"谱系——OPD 用教师分布替代 verifiable reward，两者结论一致（信号只做选择）。下一步可交叉出一篇"信号效率对比：TTRL 投票 vs OPD vs GRPO 的样本效率"。</li>
+<li><strong>与 07-29 MAD-OPD 笔记</strong>：当时 OPD 尚是单教师模仿；如今对比信号已成默认设计。MAD-OPD 的对齐挖掘思路可直接叠加 cOPD 双支路。</li>
+<li><strong>对 LanGPT/LoGPT 端侧小模型</strong>：弱教师悖论直接支持"用小模型蒸馏更小模型"的 LAN 档路线——0.5B 教师教 3B 学生比 14B 教师更划算，且免 SFT bootstrap。</li>
+<li><strong>对 Skill 改进建议</strong>：</li>
+<li>P1: <code>llm-inference-optimization</code> 或 <code>fine-tuning-with-trl</code> skill 可补一条"OPD 对比信号选型表"（见下方速查）。</li>
+<li>P2: <code>quant-deep-learning</code> 的时间序列蒸馏若用 OPD，注意 CCE-OPD 的条件掩码对比可迁移为"特征消融对比"。</li>
+</ul>
+<h2 id="actionable-insights">Actionable Insights</h2>
+<ol>
+<li><strong>蒸馏选型铁律</strong>：教师不必大——先试同族小教师 OPD（β=−0.27 实证），配 SFT bootstrap 一律不做（实测 −6.6~−19.4 分）。</li>
+<li><strong>信号纯度检查</strong>：如果学生学到的是教师风格而非任务能力，检查对比对象是否含任务无关成分——换 Direct-OPD 式（RL教师 − preRL基座）对比。</li>
+<li><strong>验证集卫生</strong>：预训练/继续预训练实验的验证集须人工/机生成文本分离审计，否则 loss 曲线会系统性撒谎（95.5% 误读率）。</li>
+</ol>
+<h2 id="_4">关键风险与盲点</h2>
+<ul>
+<li>同族缩放律仅限单一模型家族、单一任务（数学）、每组合单次运行——跨族/跨任务外推未经证实（官方验证级）。</li>
+<li>2609.40295 作者隶属 AI 文本检测公司、由其资助，"AI 文本"定义依赖自家检测器，且缩放律仅验证到 973M（官方验证级但利益相关）。</li>
+<li>对比蒸馏五分支彼此正交但尚无统一 benchmark 横向比较，选型目前只能按问题症状对症下药（社区复现级）。</li>
+</ul>
+<h2 id="_5">一页速查</h2>
+<blockquote>
+<p><strong>OPD 2026.12 共识</strong>：OPD=KL-正则化 RL 特例（β=1）；裸 KL 信号含任务无关噪声 → 五种对比修复（强弱教师/RL-preRL/轻重指令/条件掩码/规则约束）。<strong>弱教师悖论</strong>：小教师教学更好（β=−0.27），学生可超教师，SFT bootstrap 有害。<strong>数据卫生</strong>：AI 文本占 web token 31%，&gt;20 human tokens/param 时有害，验证集必须人机分离。</p>
+</blockquote>
+<h2 id="_6">待深入</h2>
+<ul>
+<li>RC-OPD 全文规则评分机制（本轮仅获摘要级信息）</li>
+<li>2612.15491 "可靠更差教师"的可靠性判据定义</li>
+<li>OPD 与 GRPO 混合训练（Hybrid OPD，RLCSD 一线）是否适用于 DUCK 类真机策略蒸馏</li>
+</ul>
+<h2 id="_7">来源列表</h2>
+<ul>
+<li>arXiv 2612.15491 — Let's Fail Step by Step: Better Contrastive Distillation with Reliable Worse Teachers（2026-12-09）</li>
+<li>arXiv 2609.32722 — Scaling Properties of Same-Family On-Policy Distillation（经 TT Lab 博客转引实测数据）</li>
+<li>arXiv 2611.28359 — Contrastive On-Policy Distillation via Dual-Branch Supervision（2026-11-20）</li>
+<li>arXiv 2610.21195 — Condition-Contrastive Extrapolation for OPD（2026-10-15）</li>
+<li>arXiv 2609.40295 — How Much Is an AI Token Worth?（UMD &amp; Pangram Labs）</li>
+<li>TT Lab Blog — Trends in LLM Training Research for 2026（2026-10-31，精选方法学与复现清单）</li>
+<li>github.com/nick7nlp/Awesome-LLM-On-Policy-Distillation（OPD 论文分类索引）</li>
+</ul>
+</body>
+</html>
