@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MCP工具上下文校准</title>
+
+<meta property="og:title" content="MCP工具上下文校准" />
+<meta property="og:type" content="article" />
+<meta property="og:description" content="笔记 | academic" />
+<meta property="og:image" content="https://hpage.top/covers/2026-12-15-MCP%E5%B7%A5%E5%85%B7%E4%B8%8A%E4%B8%8B%E6%96%87%E6%A0%A1%E5%87%86.png" />
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+SC:wght@400..700&family=Noto+Serif+SC:wght@400..700&family=Space+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=DM+Sans:wght@400..700&family=Outfit:wght@400..700&family=Nunito:wght@400..700&family=Merriweather:wght@400..700&family=Playfair+Display:wght@400..700&family=Source+Sans+3:wght@400..700&family=Source+Serif+4:ital,wght@0,400..700;1,400..700&family=Fira+Code:wght@400..600&display=swap');
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Source Serif 4', 'Noto Serif SC', Georgia, serif;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  line-height: 1.85;
+  font-weight: 450;
+  color: #2c2c2c;
+  background: #faf8f5;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.75em;
+  font-weight: 700;
+  color: #8b1a1a;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0.6em;
+}
+
+/* ═══ 标题正式化（2026-08-19）：衬线字体+紧凑字距+适度收紧行高 ═══ */
+h1 {
+  font-family: 'Noto Serif SC', 'Source Serif 4', Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  font-size: 1.6em;
+}
+
+/* ═══ tag 行（2026-08-19）：原首行 #tag 被误解析为 h1，现降级为小号 chips ═══ */
+.tag-line {
+  font-size: 0.78em;
+  line-height: 2.1;
+  margin: 0 0 0.8em 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 10px;
+  background: #f7f5f0;
+  color: #a0522d;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  font-size: 0.92em;
+  line-height: 1.7;
+  border: 1px solid #a0522d30;
+}
+
+/* ═══ 生成日期徽标（2026-08-19）：tag 行下方 ═══ */
+.note-date {
+  font-size: 0.75em;
+  color: #2c2c2c88;
+  margin: -0.4em 0 1.2em 0;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.02em;
+}
+
+h2 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.35em;
+  font-weight: 600;
+  color: #8b1a1a;
+  margin-top: 1.8em;
+  margin-bottom: 0.5em;
+  border-bottom: 1px solid #e8e0d4;
+  padding-bottom: 6px;
+}
+
+h3 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.12em;
+  font-weight: 600;
+  color: #8b1a1acc;
+  margin-top: 1.4em;
+}
+
+h4 {
+  font-size: 1em;
+  font-weight: 600;
+  color: #8b1a1aaa;
+}
+
+a {
+  color: #8b4513;
+  text-decoration: none;
+  border-bottom: 1px solid #8b451330;
+  transition: border-color 0.2s;
+}
+
+a:hover {
+  border-bottom-color: #8b4513;
+}
+
+code {
+  background: #f7f5f0;
+  color: #9a5b13;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+}
+
+pre {
+  background: #3c3226;
+  color: #f5f0e8;
+  border: none;
+  padding: 20px 24px;
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.6;
+  font-size: 0.88em;
+  margin: 1.2em 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+blockquote {
+  border-left: 4px solid #a0522d;
+  margin: 1.2em 0;
+  padding: 12px 20px;
+  color: #2c2c2ccc;
+  background: #f5f0e8;
+  border-radius: 0 6px 6px 0;
+}
+
+/* ═══ 首块引用=元信息块：字号0.75em对齐日期徽标，日期并入末行（2026-08-20）═══ */
+body > blockquote:first-of-type {
+  font-size: 0.75em;
+  font-style: normal;
+  line-height: 1.7;
+  padding: 8px 16px;
+  margin: 0.6em 0 1.2em 0;
+  opacity: 0.92;
+}
+body > blockquote:first-of-type p { margin: 0.15em 0; }
+body > blockquote:first-of-type .meta-date {
+  font-size: 1em;
+  color: #2c2c2c88;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  letter-spacing: 0.02em;
+  margin: 0.5em 0 0 0;
+}
+
+/* ═══ 有序列表：点缀色序号（Punk微排风）— 数字徽章替代默认数字 ═══ */
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: 2em;
+  margin-bottom: 0.4em;
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #a0522d;
+  background: #a0522d18;
+  border-radius: 999px;
+}
+
+/* ═══ checkbox 任务清单：方框可视化（配合 md2html_batch 的 [ ]→checkbox 转换） ═══ */
+input[type="checkbox"] {
+  accent-color: #a0522d;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.45em;
+  flex-shrink: 0;
+}
+li:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  padding-left: 0;
+  margin-left: 0;
+}
+li:has(> input[type="checkbox"]) input {
+  margin-top: 0.42em;
+}
+
+/* ═══ 图片叙事：图片属于文章叙事的一部分，配呼吸空间 ═══ */
+img {
+  display: block;
+  margin: 1.5em auto;
+  max-width: 100%;
+  border-radius: 8px;
+}
+figure {
+  margin: 1.6em 0;
+}
+
+/* ═══ 代码块 macOS 窗口（Punk微排风）：主题色底 + 红黄绿三点 ═══ */
+pre {
+  position: relative;
+  padding-top: 30px;
+  border-radius: 10px;
+}
+pre::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: 20px 0 0 #febc2e, 40px 0 0 #28c840;
+}
+
+/* ═══ 删除线：失效内容标记（Punk微排） ═══ */
+del {
+  color: #2c2c2c88;
+  text-decoration-color: #a0522daa;
+}
+
+/* ═══ 列表悬挂缩进（修复长文本换行顶格）：适配移动端 + Punk微排序号风 ═══ */
+ul, ol {
+  padding-left: max(1em, min(1.5em, calc((100vw - 320px) * 0.05)));
+}
+li {
+  padding-right: 0.5em;
+  line-height: 1.65;
+}
+li > ul, li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0.3em;
+}
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0 !important;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: max(1.6em, calc((100vw - 320px) * 0.1));
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: clamp(0.7em, 2.5vw, 0.78em);
+  font-weight: 600;
+  color: #a0522d;
+  background: #a0522d18;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* ═══ table：样式化（2026-08-14 修复——曾误设 display:none 导致所有笔记表格隐形） ═══ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.4em 0;
+  font-size: 0.92em;
+  line-height: 1.55;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #e8e0d4;
+  border-radius: 6px;
+  font-feature-settings: 'tnum' 1, 'liga' 0;
+}
+th, td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid #e8e0d4;
+  display: table-cell;
+}
+th {
+  background: #f5f0e8;
+  font-weight: 600;
+  color: #a0522d;
+  border-bottom: 2px solid #a0522d;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #f5f0e880; }
+
+img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 8px 0;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: #e8e0d4;
+  margin: 2.5em 0;
+}
+
+ul, ol {
+  padding-left: 1.6em;
+}
+
+li { margin-bottom: 4px; }
+
+strong { color: #8b1a1a; }
+
+
+        h1 { font-style: italic; }
+        h1::before { content: '§ '; color: #a0522d40; font-size: 0.7em; vertical-align: middle; }
+        
+
+/* 响应式 */
+@media (max-width: 640px) {
+  body { padding: 20px 16px; }
+  h1 { font-size: 1.45em; }
+  h2 { font-size: 1.2em; }
+  pre { padding: 14px 16px; font-size: 0.82em; }
+}
+
+/* 打印优化 */
+@media print {
+  body { background: white; color: black; max-width: 100%; }
+  pre { border: 1px solid #ddd; box-shadow: none; }
+  a { color: #333; border-bottom: none; }
+}
+</style>
+</head>
+<body><!--HPGATE--><script>(function(){
+"use strict";
+if(location.hostname!=="hpage.top"&&location.hostname!=="www.hpage.top")return;
+var S="25b2c244d2406b3ba7a2d9a885b29392",H="63ff3da78c281ed6a51bd4e525de71a2e46012464e9874ca013b3189cbf63730",I=600000,K="hpgate_v2",TTL=600000,bc=null;
+try{bc=new BroadcastChannel("hpgate_bc")}catch(e){}
+try{localStorage.removeItem(K)}catch(e){}
+function load(){try{var v=JSON.parse(sessionStorage.getItem(K)||"null");if(v&&v.h===H&&typeof v.t==="number"&&Date.now()-v.t<TTL)return v}catch(e){}return null}
+function save(t){try{sessionStorage.setItem(K,JSON.stringify({h:H,t:t}))}catch(e){}}
+function drop(){try{sessionStorage.removeItem(K)}catch(e){}}
+function relock(){drop();location.replace(location.pathname+"?_g="+Date.now())}
+function unlockedState(){
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if(d.q===1){var v=load();if(v){try{bc.postMessage({a:1,h:H,t:v.t})}catch(e){}}}};
+function chk(){
+var v=load();
+if(!v){relock();return}
+fetch(location.pathname+"?_g="+Date.now(),{cache:"no-store"})
+.then(function(r){return r.text()})
+.then(function(t){
+var m=t.match(/H="([0-9a-f]{64})"/);
+if(!m||m[1]!==H)relock();
+}).catch(function(){});
+}
+setInterval(chk,60000);
+window.__hpgateCheck=chk;
+}
+var ok=!!load();
+if(ok){unlockedState();return}
+var st=document.createElement("style");
+st.id="hpgate-style";
+st.textContent="body>*:not(#hpgate){display:none!important}body{overflow:hidden!important;background:#0d1020!important}";
+document.head.appendChild(st);
+var o=null,pw=null,err=null,go=null,pending=null;
+function showGate(){
+pending=null;
+o=document.createElement("div");
+o.id="hpgate";
+o.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 50% 40%,#1b2140 0%,#0d1020 60%,#090b16 100%);font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;";
+o.innerHTML='<div style="width:min(360px,86vw);padding:40px 36px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.5);text-align:center;">'
++'<div style="font-size:34px;margin-bottom:10px;">🔐</div>'
++'<div style="color:#e8eaf6;font-size:17px;font-weight:600;letter-spacing:.5px;margin-bottom:22px;">私有知识库 · 访问验证</div>'
++'<input id="hpgate-pw" type="password" autocomplete="off" placeholder="请输入访问密码" style="width:100%;box-sizing:border-box;padding:12px 14px;font-size:16px;color:#e8eaf6;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:10px;outline:none;" />'
++'<div id="hpgate-err" style="color:#ff8a8a;font-size:13px;height:18px;margin:8px 0 2px;"></div>'
++'<button id="hpgate-go" style="width:100%;padding:12px;font-size:15px;font-weight:600;color:#fff;background:linear-gradient(135deg,#5b6ee8,#7c4de8);border:none;border-radius:10px;cursor:pointer;">进入</button>'
++'</div>';
+(document.body||document.documentElement).appendChild(o);
+pw=o.querySelector("#hpgate-pw");err=o.querySelector("#hpgate-err");go=o.querySelector("#hpgate-go");
+go.addEventListener("click",unlock);
+pw.addEventListener("keydown",function(e){if(e.key==="Enter")unlock()});
+setTimeout(function(){try{pw.focus()}catch(e){}},50);
+}
+function pass(broadcast,adoptT){
+var t=adoptT||Date.now();
+save(t);
+if(broadcast&&bc){try{bc.postMessage({u:1,h:H,t:t})}catch(e){}}
+if(pending){try{clearTimeout(pending)}catch(e){}pending=null}
+if(st){st.remove()}
+if(o){o.remove()}
+unlockedState();
+}
+function unlock(){
+var v=pw.value;
+if(!v)return;
+err.textContent="";
+if(!(window.crypto&&crypto.subtle&&window.TextEncoder)){err.textContent="当前环境不支持安全验证，请用 HTTPS 访问";return}
+crypto.subtle.importKey("raw",new TextEncoder().encode(v),{name:"PBKDF2"},false,["deriveBits"]).then(function(k){
+return crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new TextEncoder().encode(S),iterations:I},k,256);
+}).then(function(d){
+var h=Array.prototype.map.call(new Uint8Array(d),function(b){return("0"+b.toString(16)).slice(-2)}).join("");
+if(h===H)pass(true);
+else{err.textContent="密码不正确，请重试";pw.value="";pw.focus()}
+}).catch(function(){err.textContent="验证失败，请重试"});
+}
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if((d.a===1||d.u===1)&&d.h===H&&typeof d.t==="number"&&Date.now()-d.t<TTL)pass(false,d.t)};
+if(bc){try{bc.postMessage({q:1})}catch(e){}}
+if(bc){pending=setTimeout(showGate,300)}else{showGate()}
+})();
+</script><!--/HPGATE-->
+<h1 id="selective-tool-context-calibration-for-mcp-agents-mcp">Selective Tool-Context Calibration for MCP Agents 精读：MCP 工具上下文校准</h1>
+<blockquote>
+<p><strong>来源</strong>：arXiv（cs.CL / cs.AI）<br />
+<strong>原文链接</strong>：https://arxiv.org/abs/2612.17474<br />
+<strong>作者</strong>：Toshiaki Sota, Mitsuhiro Nakayama, Takehiko Yamaguchi, Michiaki Tatsubori（IBM Research Tokyo 系）<br />
+<strong>记录日期</strong>：2026-12-15</p>
+
+<p class="meta-date">生成日期 2026-12-15</p></blockquote>
+<p><strong>标签</strong>：#MCP #工具检索 #小模型 #上下文校准 #Agent #论文精读</p>
+<hr />
+<h2 id="_1">〇、定锚：我的现状与目标</h2>
+<p>我的处境：Hermes Gateway 挂着 200+ 个 Skill，模型侧是 glm-5.3-flash 这类小/中模型常态额度，工具/技能池的"全量注入 prompt"成本高且干扰选择——这与论文里"Full-Pool(as-is) 会淹没小模型"的痛点完全同构。核心痛点：技能/工具检索层的选择质量没有统计化验收，调优决策（换检索器/改描述）全凭感觉。可用资源：本地 Gemma/Qwen 级小模型（Jetson Ollama）、qdrant 本地向量库、现成的 skill-health-tier 分层。期望时间尺度：两周内把"校准门禁"思路落进 Hermes 的技能检索验收。</p>
+<h2 id="_2">一、内容详细整理</h2>
+<h3 id="11-full-pool">1.1 问题设定：Full-Pool 部署的三重失效</h3>
+<ul>
+<li>Full-Pool(as-is) = MCP 零干预基线：把全部工具原文描述塞进 prompt 让模型自选。池子能装下时不会漏 gold tool，但贵、不可扩展、干扰项拖垮小模型〔观点，2026〕</li>
+<li>场景定位：受硬件/延迟/合规约束的<strong>小开源权重 LLM</strong>（4–8.8B）——正是边缘部署与包月额度场景的真实画像〔观点，2026〕</li>
+<li>基准缺口：MCPToolBench++ 此前池子上限 ~32 工具，严重低估真实干扰负载；本文扩到 685 工具（87 gold + 600 ToolBench 干扰项去重），池规模 P∈{32,64,128,256}〔方法，2026〕</li>
+</ul>
+<h3 id="12-selective-tool-context-calibration">1.2 方法：选择性工具上下文校准（Selective Tool-Context Calibration）</h3>
+<ul>
+<li>工具上下文策略三元组 π=(R,K,v)：检索器配置 R（dense/BM25/RRF 混合融合/本地 LLM 查询扩展）、检索深度 K、描述变体 v（as-is/concise/rich）〔方法，2026〕</li>
+<li>核心机制：<strong>每个轴配一个离线校准器+一个固定默认值</strong>，校准门禁（Eq.1）只在校准窗口上以 query 级下置信界（LCB，case-cluster bootstrap + 嵌套 leave-one-case-out）证实优势 &gt;τ 时才允许校准值替换默认值。本文用 τ=0 零边际、纯精度版〔方法，2026〕</li>
+<li>检索轴校准器<strong>零目标模型生成</strong>：只用 gold-tool recall 就能选 R——便宜；上下文装配轴 (K,v) 校准必须跑目标 LLM 生成——贵（96 次生成预算）〔方法，2026〕</li>
+<li>候选卫生规则：任何被评估侧观察 inform 过的候选设计<strong>先验排除</strong>（评估知情候选按规则禁入）——防"用测试集调参再报告"〔方法，2026〕</li>
+<li>统计协议硬化：96-query held-out 窗口从不用来选/调任何已部署选择；部署选择全部先于失败分析〔方法，2026〕</li>
+</ul>
+<h3 id="13-2026">1.3 关键实验结果与数据〔数据，2026〕</h3>
+<ul>
+<li>门禁判决（RQ1，Table 1）：检索轴 hybrid+query-expansion 过门禁（out-of-fold recall 优势 +0.087，LCB +0.025&gt;0），(K,v) 上下文装配轴在全部四种粒度（global/per-model/per-unit/ hierarchical）全部 LCB&lt;0 判 default——<strong>非对称判决</strong></li>
+<li>Held-out 确认（Table 2）：macro Pass@1 从 0.451 → 0.507（+0.057，CI [+0.025,+0.094]），八模型全部名义显著（Qwen3-4B +0.066、Qwen3-8B +0.064、Granite4.1 +0.061、Llama3.1-8B +0.062、Gemma3-4B +0.046）；增益随池规模增长（P=32 时 +0.037 → P=256 时 +0.073）；上游检索 miss 从 17.3% 降到 7.3%</li>
+<li>(K,v) 校准的虚假收益：观察最多 +0.007；统一重写语料消融显示 ~3/4 的变体收益<strong>不持久</strong>——是描述的"出处/作者质量"效应不是风格本身（纯呈现效应仅 +0.009）</li>
+<li>对比 Full-Pool（RQ2，开发窗口 24-query，4 模型 P≤64）：R-Calib(cn) +0.008（CI 含零，无显著差）但 <strong>3.6× 更省 prompt token</strong>；P≥128 时 Full-Pool 连 16384 ctx 都装不下，而固定 685 工具注册表上校准检索仍 +0.060/+0.070（CI 排除零）</li>
+<li>失败分解（RQ3，Table 7）：校准后残留错误中<strong>参数生成错误占 31.3%</strong>，是选择错误（10.5%）的 3 倍、检索 miss（7.3%）的 4 倍；Pay 域最惨烈——gold recall=1.000 但 Pass@1&lt;0.06，99% 失败是参数不匹配</li>
+<li>新查询额外延迟：一次 0.81s 查询扩展调用（本地 4B 模型），之后缓存</li>
+</ul>
+<h3 id="14-limitations">1.4 诚实局限（Limitations 章节质量罕见地高）</h3>
+<ul>
+<li>单步设定：只测单轮"一查询一调用"，多步链式调用的 credit assignment 留给未来〔观点，2026〕</li>
+<li>n=8 模型普查，边界结论粗；Full-Pool 对比只在 24-query 小窗口，是"未检出差异"不是预注册等价性</li>
+<li>源混合泄漏：干扰项名带 <code>__</code> 包前缀等表面线索可分性被测量过（剥离后 dense recall 0.635→0.573，校准检索器 0.708→0.719 几乎不变——结论反而更保守）</li>
+<li>门禁形式化晚于开发周期，未预注册；16 个校准 case 的分辨率有限</li>
+</ul>
+<h2 id="_3">二、查询拓展</h2>
+<h3 id="21-mcptoolbench-mcp">2.1 MCPToolBench++ 与 MCP 生态基准</h3>
+<ul>
+<li>MCP-Universe（2025）报告 GPT-5 六域仅 43.72% 成功率——前沿大模型在 MCP 上也远未解决〔补充〕</li>
+<li>MCP-Bench（2025）测多步任务；本文定位单步高干扰路由，是部署形态的重要切片〔补充〕</li>
+</ul>
+<h3 id="22">2.2 相邻工作定位</h3>
+<ul>
+<li>ToolRet（2025）：43k 工具语料上连强 IR 模型都吃紧——工具检索是独立难题〔支持〕</li>
+<li>PORTS（2025）：用冻结下游 LLM 的偏好信号训练检索器——是"训练式"路线，与本文 training-free 门禁互补〔对照〕</li>
+<li>DSPy（2024）：优化所有暴露旋钮并报告赢家，但"要不要部署这个校准值"的 adopt-or-reject 决策是隐式的——本文贡献恰是把这一步显式化+统计化〔补充〕</li>
+</ul>
+<h2 id="_4">三、归纳总结</h2>
+<h3 id="31-adopt-or-reject">3.1 核心框架：轴级 adopt-or-reject 门禁</h3>
+<pre><code>部署决策 = Σ 各轴(校准值, 固定默认值)
+  ↓ 每轴独立
+门禁: LCB_q[Â(校准) − Â(默认)] &gt; τ ?
+  ├─ 是 → 部署校准值（有统计支撑）
+  └─ 否 → 保持默认值（负结果同样有部署价值）
+</code></pre>
+<ul>
+<li><strong>优点</strong>：负半判决与正半等值——"不乱部署无支撑的校准"本身是贡献；检索轴零生成成本可选；held-out 确认闭环干净，证据强度高（case+two-way 双 CI）</li>
+<li><strong>缺点</strong>：单步任务外推存疑（Hermes 的技能链是多步）；16 case 校准窗口对 τ=0 门禁分辨率有限；(K,v) 结论依赖描述出处的消融，工程上难完全复刻其"候选卫生"纪律</li>
+<li><strong>借鉴点</strong>：任何"要不要把调优结果上线"的场景都可抄这个门禁形状——校准值必须在校准窗口上过 LCB&gt;0 才替换默认，否则回退</li>
+</ul>
+<h3 id="32">3.2 非对称结论的本质</h3>
+<ul>
+<li>校准成本与校准收益<strong>解耦的轴才值得校准</strong>：R 用 recall（无生成）即可选；(K,v) 每个候选都要真生成验证，而收益被描述出处污染</li>
+<li>对小模型：检索层一次校准是"全类地板抬升"（floor-raiser），八模型共享 +0.040~+0.066——不是弱模型专属红利</li>
+</ul>
+<h2 id="_5">四、趋势判断</h2>
+<h3 id="1-agent">趋势1：工具池检索层将成为小模型 Agent 部署的标配组件（上升）</h3>
+<p>依据：本文 2026 年底仍在攻击"Full-Pool 不可扩展"这一部署痛点；ToolRet（2025）到本文（2026-12）基准池规模从 43k 语料到 685 工具×256 池持续加码。对我=机会：Hermes 的 skill <code>requires:</code> 前置字段+分层检索正是同一方向。</p>
+<h3 id="2-agent">趋势2：负结果/门禁式验收进入 Agent 工程主流（上升）</h3>
+<p>依据：本文把"不部署"写成与"部署"等值的贡献；此前的 SearchEvo（2026-12 精读）三态验收门（Invalidate/Accept/Reject）同构。两篇 2026 末论文独立收敛到"统计化验收门禁"，方向明确。</p>
+<h3 id="3">趋势3：参数生成将取代工具选择成为下一主战场（分化）</h3>
+<p>依据：本文 RQ3 显示校准后参数错误 31.3% 主导（3× 选择错误）；约束 decode/schema-guided generation 会在 2027 成熟为标准层。对我=风险提示：Jetson 本地小模型做工具调用时，参数 schema 校验层比选型更值得投入。</p>
+<h2 id="_6">五、关联分析</h2>
+<h3 id="51-2026-11-03">5.1 与《多工具检索完整性-检索结构成本精读》(2026-11-03) 的关联</h3>
+<p>同谱系递进：那篇结论是"集合级检索器+completeness@k+零样本单次调用 10% 天花板"，本文补上了"检索器怎么选+怎么统计化验收"的上游环节——两篇合起来构成工具检索的完整工程决策树（选结构→选配置→门禁验收）。</p>
+<h3 id="52-mcp2026-11-18-binding-drift">5.2 与《MCP工具提供方误绑定精读》(2026-11-18, Binding Drift) 的关联</h3>
+<p>Binding Drift 管多步实体绑定漂移（选择对了但参数绑错对象），本文 RQ3 的 31.3% 参数错误正是同一残余层——本文的单步门禁解决"选哪个工具"，Binding Drift 的交叉验证解决"参数绑给谁"，两层互补非竞争。</p>
+<h3 id="53-hermes-skill">5.3 与 Hermes skill 体系的关联</h3>
+<p>Hermes 200+ skill 全量注入 vs 论文 P=256 池同构；skill-health-tier 的 production/beta/skeleton 分层可视为"默认值"侧，本文给出的是"什么时候允许把 beta 校准结果推上 production"的门禁判据（LCB&gt;0）。</p>
+<h2 id="_7">六、金句摘录</h2>
+<blockquote>
+<p>「The negative half of the verdict is as much the contribution as the positive half.」— 负结果与正结果等值，不乱部署本身就是贡献</p>
+<p>「Retrieval calibration is a floor-raiser across the class; the next target is argument generation.」— 检索校准是全类地板抬升，下一靶是参数生成</p>
+</blockquote>
+<h2 id="_8">七、行动启示与回访</h2>
+<p>我的结论：<strong>保留</strong>——轴级 LCB 门禁形状（直接可抄进 skill-health-tier 的升级判定）；<strong>放弃</strong>——(K,v) 描述变体校准（出处效应污染重、工程成本高）；<strong>改造</strong>——把"gold-tool recall"换成"skill 命中率"，把校准窗口换成 Hermes 近期会话中的真实技能调用记录。</p>
+<ul>
+<li><strong>行动1</strong>：为 skill 检索建立最小校准窗口：抽 16-32 条历史"用户请求→应命中的 skill"对，跑 hybrid vs dense 的 recall 对比 | 时间：两周内 | 触发条件：下次改检索配置冲动出现时 | 验收标准：LCB&gt;0 才切换，否则保持现状并记录</li>
+<li><strong>行动2</strong>：Jetson 本地小模型工具调用链加参数 schema 校验层（json_schema format 已有，补失败分类统计） | 时间：一个月内 | 验收标准：参数错误率可测量并成为独立指标</li>
+<li><strong>回访日期</strong>：2026-12-29</li>
+<li><strong>待验证假设/证伪条件</strong>：若在 Hermes 真实会话记录上 hybrid fusion 对 dense 的 recall 优势 LCB≤0（池子小、技能描述区分度高时可能如此），则本论文结论不迁移到小池场景，放弃行动1</li>
+</ul>
+<h2 id="_9">八、拓展应用推荐</h2>
+<ul>
+<li>量化交易策略调参：每个策略参数轴套同款门禁——样本外 LCB&gt;0 才改默认参数，防过拟合参数上线（与 walk-forward-validation 互补）</li>
+<li>cron job 模型分配：换模型（如 glm-5.3 → flash）前用历史任务成功率做 query 级 LCB 检验，避免凭单次体验切换</li>
+<li>prompt 模板管理：新模板替换默认模板前，固定 16-case 校准集过门禁，杜绝"看起来更好"的呈现效应（本文证明 ~3/4 变体收益是作者出处效应）</li>
+</ul>
+<h2 id="_10">九、指南分析</h2>
+<ul>
+<li>方法论价值：<strong>"轴级 adopt-or-reject + held-out 确认"是可复用的实验设计骨架</strong>——任何多旋钮系统（检索/训练/prompt/策略）的调优决策都能套用：每轴默认值+校准值、LCB 门禁、候选卫生规则、held-out 终审</li>
+<li>反例价值：(K,v) 轴的"观察收益 +0.007 → 统一重写后 3/4 消失"是<strong>呈现效应/出处污染的教科书级消融设计</strong>——任何 A/B 调优报告都应问一句"把内容统一重写后收益还在吗"</li>
+<li>判据价值：LCB（而非点估计或 p 值）作为部署判据，把"宁可保持默认"编码进统计决策——与 SearchEvo 预写预期同源，比 DSPy 式"选赢家"更保守更可审计</li>
+</ul>
+</body>
+</html>
