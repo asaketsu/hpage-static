@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agent记忆组件与做梦机制-Anthropic原文精读</title>
+
+<meta property="og:title" content="Agent记忆组件与做梦机制-Anthropic原文精读" />
+<meta property="og:type" content="article" />
+<meta property="og:description" content="笔记 | academic" />
+<meta property="og:image" content="https://hpage.top/covers/academic.png" />
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+SC:wght@400..700&family=Noto+Serif+SC:wght@400..700&family=Space+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=DM+Sans:wght@400..700&family=Outfit:wght@400..700&family=Nunito:wght@400..700&family=Merriweather:wght@400..700&family=Playfair+Display:wght@400..700&family=Source+Sans+3:wght@400..700&family=Source+Serif+4:ital,wght@0,400..700;1,400..700&family=Fira+Code:wght@400..600&display=swap');
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Source Serif 4', 'Noto Serif SC', Georgia, serif;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  line-height: 1.85;
+  font-weight: 450;
+  color: #2c2c2c;
+  background: #faf8f5;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.75em;
+  font-weight: 700;
+  color: #8b1a1a;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0.6em;
+}
+
+/* ═══ 标题正式化（2026-08-19）：衬线字体+紧凑字距+适度收紧行高 ═══ */
+h1 {
+  font-family: 'Noto Serif SC', 'Source Serif 4', Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  font-size: 1.6em;
+}
+
+/* ═══ tag 行（2026-08-19）：原首行 #tag 被误解析为 h1，现降级为小号 chips ═══ */
+.tag-line {
+  font-size: 0.78em;
+  line-height: 2.1;
+  margin: 0 0 0.8em 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 10px;
+  background: #f7f5f0;
+  color: #a0522d;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  font-size: 0.92em;
+  line-height: 1.7;
+  border: 1px solid #a0522d30;
+}
+
+/* ═══ 生成日期徽标（2026-08-19）：tag 行下方 ═══ */
+.note-date {
+  font-size: 0.75em;
+  color: #2c2c2c88;
+  margin: -0.4em 0 1.2em 0;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.02em;
+}
+
+h2 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.35em;
+  font-weight: 600;
+  color: #8b1a1a;
+  margin-top: 1.8em;
+  margin-bottom: 0.5em;
+  border-bottom: 1px solid #e8e0d4;
+  padding-bottom: 6px;
+}
+
+h3 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.12em;
+  font-weight: 600;
+  color: #8b1a1acc;
+  margin-top: 1.4em;
+}
+
+h4 {
+  font-size: 1em;
+  font-weight: 600;
+  color: #8b1a1aaa;
+}
+
+a {
+  color: #8b4513;
+  text-decoration: none;
+  border-bottom: 1px solid #8b451330;
+  transition: border-color 0.2s;
+}
+
+a:hover {
+  border-bottom-color: #8b4513;
+}
+
+code {
+  background: #f7f5f0;
+  color: #9a5b13;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+}
+
+pre {
+  background: #3c3226;
+  color: #f5f0e8;
+  border: none;
+  padding: 20px 24px;
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.6;
+  font-size: 0.88em;
+  margin: 1.2em 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+blockquote {
+  border-left: 4px solid #a0522d;
+  margin: 1.2em 0;
+  padding: 12px 20px;
+  color: #2c2c2ccc;
+  background: #f5f0e8;
+  border-radius: 0 6px 6px 0;
+}
+
+/* ═══ 首块引用=元信息块：字号0.75em对齐日期徽标，日期并入末行（2026-08-20）═══ */
+body > blockquote:first-of-type {
+  font-size: 0.75em;
+  font-style: normal;
+  line-height: 1.7;
+  padding: 8px 16px;
+  margin: 0.6em 0 1.2em 0;
+  opacity: 0.92;
+}
+body > blockquote:first-of-type p { margin: 0.15em 0; }
+body > blockquote:first-of-type .meta-date {
+  font-size: 1em;
+  color: #2c2c2c88;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  letter-spacing: 0.02em;
+  margin: 0.5em 0 0 0;
+}
+
+/* ═══ 有序列表：点缀色序号（Punk微排风）— 数字徽章替代默认数字 ═══ */
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: 2em;
+  margin-bottom: 0.4em;
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #a0522d;
+  background: #a0522d18;
+  border-radius: 999px;
+}
+
+/* ═══ checkbox 任务清单：方框可视化（配合 md2html_batch 的 [ ]→checkbox 转换） ═══ */
+input[type="checkbox"] {
+  accent-color: #a0522d;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.45em;
+  flex-shrink: 0;
+}
+li:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  padding-left: 0;
+  margin-left: 0;
+}
+li:has(> input[type="checkbox"]) input {
+  margin-top: 0.42em;
+}
+
+/* ═══ 图片叙事：图片属于文章叙事的一部分，配呼吸空间 ═══ */
+img {
+  display: block;
+  margin: 1.5em auto;
+  max-width: 100%;
+  border-radius: 8px;
+}
+figure {
+  margin: 1.6em 0;
+}
+
+/* ═══ 代码块 macOS 窗口（Punk微排风）：主题色底 + 红黄绿三点 ═══ */
+pre {
+  position: relative;
+  padding-top: 30px;
+  border-radius: 10px;
+}
+pre::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: 20px 0 0 #febc2e, 40px 0 0 #28c840;
+}
+
+/* ═══ 删除线：失效内容标记（Punk微排） ═══ */
+del {
+  color: #2c2c2c88;
+  text-decoration-color: #a0522daa;
+}
+
+/* ═══ 列表悬挂缩进（修复长文本换行顶格）：适配移动端 + Punk微排序号风 ═══ */
+ul, ol {
+  padding-left: max(1em, min(1.5em, calc((100vw - 320px) * 0.05)));
+}
+li {
+  padding-right: 0.5em;
+  line-height: 1.65;
+}
+li > ul, li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0.3em;
+}
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0 !important;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: max(1.6em, calc((100vw - 320px) * 0.1));
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: clamp(0.7em, 2.5vw, 0.78em);
+  font-weight: 600;
+  color: #a0522d;
+  background: #a0522d18;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* ═══ table：样式化（2026-08-14 修复——曾误设 display:none 导致所有笔记表格隐形） ═══ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.4em 0;
+  font-size: 0.92em;
+  line-height: 1.55;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #e8e0d4;
+  border-radius: 6px;
+  font-feature-settings: 'tnum' 1, 'liga' 0;
+}
+th, td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid #e8e0d4;
+  display: table-cell;
+}
+th {
+  background: #f5f0e8;
+  font-weight: 600;
+  color: #a0522d;
+  border-bottom: 2px solid #a0522d;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #f5f0e880; }
+
+img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 8px 0;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: #e8e0d4;
+  margin: 2.5em 0;
+}
+
+ul, ol {
+  padding-left: 1.6em;
+}
+
+li { margin-bottom: 4px; }
+
+strong { color: #8b1a1a; }
+
+
+        h1 { font-style: italic; }
+        h1::before { content: '§ '; color: #a0522d40; font-size: 0.7em; vertical-align: middle; }
+        
+
+/* 响应式 */
+@media (max-width: 640px) {
+  body { padding: 20px 16px; }
+  h1 { font-size: 1.45em; }
+  h2 { font-size: 1.2em; }
+  pre { padding: 14px 16px; font-size: 0.82em; }
+}
+
+/* 打印优化 */
+@media print {
+  body { background: white; color: black; max-width: 100%; }
+  pre { border: 1px solid #ddd; box-shadow: none; }
+  a { color: #333; border-bottom: none; }
+}
+</style>
+</head>
+<body><!--HPGATE--><script>(function(){
+"use strict";
+if(location.hostname!=="hpage.top"&&location.hostname!=="www.hpage.top")return;
+var S="25b2c244d2406b3ba7a2d9a885b29392",H="63ff3da78c281ed6a51bd4e525de71a2e46012464e9874ca013b3189cbf63730",I=600000,K="hpgate_v2",TTL=600000,bc=null;
+try{bc=new BroadcastChannel("hpgate_bc")}catch(e){}
+try{localStorage.removeItem(K)}catch(e){}
+function load(){try{var v=JSON.parse(sessionStorage.getItem(K)||"null");if(v&&v.h===H&&typeof v.t==="number"&&Date.now()-v.t<TTL)return v}catch(e){}return null}
+function save(t){try{sessionStorage.setItem(K,JSON.stringify({h:H,t:t}))}catch(e){}}
+function drop(){try{sessionStorage.removeItem(K)}catch(e){}}
+function relock(){drop();location.replace(location.pathname+"?_g="+Date.now())}
+function unlockedState(){
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if(d.q===1){var v=load();if(v){try{bc.postMessage({a:1,h:H,t:v.t})}catch(e){}}}};
+function chk(){
+var v=load();
+if(!v){relock();return}
+fetch(location.pathname+"?_g="+Date.now(),{cache:"no-store"})
+.then(function(r){return r.text()})
+.then(function(t){
+var m=t.match(/H="([0-9a-f]{64})"/);
+if(!m||m[1]!==H)relock();
+}).catch(function(){});
+}
+setInterval(chk,60000);
+window.__hpgateCheck=chk;
+}
+var ok=!!load();
+if(ok){unlockedState();return}
+var st=document.createElement("style");
+st.id="hpgate-style";
+st.textContent="body>*:not(#hpgate){display:none!important}body{overflow:hidden!important;background:#0d1020!important}";
+document.head.appendChild(st);
+var o=null,pw=null,err=null,go=null,pending=null;
+function showGate(){
+pending=null;
+o=document.createElement("div");
+o.id="hpgate";
+o.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 50% 40%,#1b2140 0%,#0d1020 60%,#090b16 100%);font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;";
+o.innerHTML='<div style="width:min(360px,86vw);padding:40px 36px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.5);text-align:center;">'
++'<div style="font-size:34px;margin-bottom:10px;">🔐</div>'
++'<div style="color:#e8eaf6;font-size:17px;font-weight:600;letter-spacing:.5px;margin-bottom:22px;">私有知识库 · 访问验证</div>'
++'<input id="hpgate-pw" type="password" autocomplete="off" placeholder="请输入访问密码" style="width:100%;box-sizing:border-box;padding:12px 14px;font-size:16px;color:#e8eaf6;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:10px;outline:none;" />'
++'<div id="hpgate-err" style="color:#ff8a8a;font-size:13px;height:18px;margin:8px 0 2px;"></div>'
++'<button id="hpgate-go" style="width:100%;padding:12px;font-size:15px;font-weight:600;color:#fff;background:linear-gradient(135deg,#5b6ee8,#7c4de8);border:none;border-radius:10px;cursor:pointer;">进入</button>'
++'</div>';
+(document.body||document.documentElement).appendChild(o);
+pw=o.querySelector("#hpgate-pw");err=o.querySelector("#hpgate-err");go=o.querySelector("#hpgate-go");
+go.addEventListener("click",unlock);
+pw.addEventListener("keydown",function(e){if(e.key==="Enter")unlock()});
+setTimeout(function(){try{pw.focus()}catch(e){}},50);
+}
+function pass(broadcast,adoptT){
+var t=adoptT||Date.now();
+save(t);
+if(broadcast&&bc){try{bc.postMessage({u:1,h:H,t:t})}catch(e){}}
+if(pending){try{clearTimeout(pending)}catch(e){}pending=null}
+if(st){st.remove()}
+if(o){o.remove()}
+unlockedState();
+}
+function unlock(){
+var v=pw.value;
+if(!v)return;
+err.textContent="";
+if(!(window.crypto&&crypto.subtle&&window.TextEncoder)){err.textContent="当前环境不支持安全验证，请用 HTTPS 访问";return}
+crypto.subtle.importKey("raw",new TextEncoder().encode(v),{name:"PBKDF2"},false,["deriveBits"]).then(function(k){
+return crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new TextEncoder().encode(S),iterations:I},k,256);
+}).then(function(d){
+var h=Array.prototype.map.call(new Uint8Array(d),function(b){return("0"+b.toString(16)).slice(-2)}).join("");
+if(h===H)pass(true);
+else{err.textContent="密码不正确，请重试";pw.value="";pw.focus()}
+}).catch(function(){err.textContent="验证失败，请重试"});
+}
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if((d.a===1||d.u===1)&&d.h===H&&typeof d.t==="number"&&Date.now()-d.t<TTL)pass(false,d.t)};
+if(bc){try{bc.postMessage({q:1})}catch(e){}}
+if(bc){pending=setTimeout(showGate,300)}else{showGate()}
+})();
+</script><!--/HPGATE-->
+<h1 id="agent-anthropic">Agent记忆组件与做梦机制-Anthropic原文精读</h1>
+<p class="tag-line"><span class="tag">#AgentMemory</span> <span class="tag">#Dreaming</span> <span class="tag">#Anthropic</span> <span class="tag">#Claude</span> <span class="tag">#知识Wiki</span> <span class="tag">#上下文工程</span> <span class="tag">#记忆系统</span></p>
+
+<blockquote>
+<p>来源：X 推文（Chasen @chasen_liao 编译精炼，2026-12-14，粉丝 9.7k）→ 一手原文 Anthropic Engineering 博客《The components of agent memory》（Lance Martin 执笔）<br />
+推文：https://x.com/chasen_liao/status/2132405033723379929（643 赞 / 70,255 浏览 / 999 收藏——收藏≈1.5×赞，工具型参考信号）<br />
+一手原文：https://www.anthropic.com/research/components-of-agent-memory<br />
+官方 Cookbook：<a href="https://platform.claude.com/cookbook/managed-agents-cma-dreaming-with-a-dynamic-workflow">Dreaming 入门</a> · <a href="https://github.com/anthropics/claude-quickstarts/tree/main/managed-agents/knowledge-wiki">Knowledge Wiki Quickstart</a><br />
+核验说明：编译类双源保真度比对已做，逐数字对原文核验 15 项全吻合 + 1 处轻微失真 + 1 处口径提示，详见「内容整理」核验表；原文为官方工程博客（一手发布档），数字经核验可按高权重引用。</p>
+
+<p class="meta-date">生成日期 2026-12-15</p></blockquote>
+<h2 id="_1">定锚</h2>
+<ul>
+<li><strong>领域坐标</strong>：Agent 记忆系统 × 离线巩固（Dreaming）——Anthropic 首篇系统性拆解 memory 组件层次的官方文章，实验数字齐全（CL-Bench 代际对比 / 宝可梦 salience / Stainless 42 亿 token 语料 Wiki / Harvey LAB 法律基准）。</li>
+<li><strong>收录理由</strong>：①原文一手+编译版双源交叉核验通过；②与库内 2026-05-08 的 Dreaming 产品发布笔记形成「产品公告→方法论精读」互补；③对自有 Hermes 记忆体系（注入层上限/离线整理 cron）有直接对表价值。</li>
+<li><strong>场景锚点</strong>：做 Agent 记忆 harness 设计（注入层多大、在线记还是离线记、要不要建 Wiki 表征）时的参考基线。</li>
+</ul>
+<h2 id="_2">内容整理：记忆四层金字塔 + 做梦五能力 + 三反直觉发现</h2>
+<p><strong>边界（原文开篇三条红线）</strong>——Agent Memory 特指「从交互和任务经验中学到、跨会话保留、以后能读出」的上下文，排除：模型权重 / In-Context Learning / Compaction。</p>
+<p><strong>四层记忆金字塔</strong>（原文 Figure 1）：<code>Transcripts（可搜索原始日志）→ Memory Notes（在线笔记）→ Memory Representations（Wiki 等表征）→ Injected Context（每会话顶层注入）</code>；Dreaming 从底层向上逐层整理。</p>
+<h3 id="_3">在线记笔记的三个反直觉发现</h3>
+<ol>
+<li><strong>记忆本质是对未来需求的预测</strong>。CL-Bench 1.0 数据库答题任务（每题全新会话，只留记忆目录）显示代际跃迁：Sonnet 4.6 只散乱堆未验证猜测（0.330→0.364，记忆几乎无效）；Opus 4.7 整合单文档并区分已确认/未确认；Opus 5 真正闭环（记失败→提假设→验证→沉淀规则，0.564→0.828）；Opus 5.5 / Sonnet 5.5 均闭环（0.655→0.838 / 0.644→0.833）。</li>
+<li><strong>强模型已学会判断 salience（什么不该记）</strong>。宝可梦红 10,000 步对比：Sonnet 3.7 松鼠式全记——225 个文件夹 413 份文件（977,930 字符）只拿 1 徽章，第 10,000 步起开第四个"主控"文件夹，连续 17 步建 6 删 9、游戏零操作，全在维护过时记忆；Fable 5 只用 2 文件夹 9 文件 + 顶层 global.md（共 10 文件 43,406 字符）拿 4 徽章。判据：<strong>屏幕上每回合能读到的（钱数/位置）记了纯冗余，只有"不记就丢"的策略/规划/机制规律才值钱</strong>——如 Fable 5 记下"3+ 个精灵球连败就在菜单步骤间插 wait 改按键时机"。</li>
+<li><strong>告诉模型记忆的"用途"，比规定"写法"有效</strong>。CL-Bench 加"只记录失败案例"规则后，Opus 5 / Opus 4.7 丢掉大部分记忆增益（-0.234 / -0.150）；显式提示只对弱模型有用——Sonnet 4.6 一半以上时候忘了读记忆，硬性提示后得分近翻倍（0.364→0.641），Sonnet 5 无提示 9/10 自发先查记忆。官方现行做法：只给一句"用户要求或明显值得记时写"，判断权交给模型。</li>
+</ol>
+<h3 id="dreaming">Dreaming 五大核心能力（各配一组实验）</h3>
+<table>
+<thead>
+<tr>
+<th>能力</th>
+<th>实验</th>
+<th>关键数字</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>①对照原始日志纠错</td>
+<td>宝可梦 Mt. Moon：把宝可梦中心位置记反（记成山体东侧）→自信宣布过山→跌单向悬崖×3→"不再死循环"弃疗退回 Pewter；dreaming 对照 transcript 抓错重写后直达 Cerulean（1,935 动作内）</td>
+<td>纠错版 vs 原始版：通关 vs 失败</td>
+</tr>
+<tr>
+<td>②编译海量日志成 Wiki</td>
+<td>Stainless 收购公司真实内部文档：35 万文件 / 约 4.2 亿 tokens / 25 题 / Opus 5 连跑 128 会话渐进建 Wiki</td>
+<td>纯 Wiki 答题 13%→48%；Wiki+搜索 54%→61%（纯搜索 53%），每题省约 20,000 tokens；Wiki 规模 2 会话 103 页/766 链 → 128 会话 222 页/12,893 链</td>
+</tr>
+<tr>
+<td>③精简顶层注入</td>
+<td>注入层烧 token+拉低指令遵循（Claude Code 官方文档警告长指令文件降低遵循度）；做梦在此做减法：细节下沉、顶层留索引</td>
+<td>Claude Code auto memory 只加载 MEMORY.md 前 200 行或 25 KB 作索引</td>
+</tr>
+<tr>
+<td>④按目标对齐防多 Agent 写冲突</td>
+<td>Harvey LAB 收购案：4 个 Agent 同写共享 provisions.md 互相覆盖，57 项事实只保 41 项（72%）；让 Claude 反思重写指令→每份合同独立页+逐字引用条款</td>
+<td>72% → 100%</td>
+</tr>
+<tr>
+<td>⑤跨会话修补断链</td>
+<td>单会话视野只见当下，先挖坑链到未建页面；第二轮做梦跨会话扫描</td>
+<td>9 条断链重指已有页 + 补 3 新页（含索引）</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Wiki 的适用边界（Harvey LAB）</strong>：跨文档综合推理（24 题并购案，过半需跨文档计算判断）Wiki 87% vs 纯搜索 73%，优势巨大；单文档可检索的题 Wiki 无明显增益；<strong>过度膨胀风险</strong>——某任务 Wiki 长到 68 页/203KB，超过 10 份文档 115KB 语料本体（1.77×），"博尔赫斯全国土大小的地图"，极其详尽却什么都没抽象出来。</p>
+<h3 id="_4">原文未解决的三个开放问题</h3>
+<ol>
+<li><strong>什么时候记</strong>：在线记即时生效但分散主任务注意力；推给做梦不占主流程但当前会话用不上。</li>
+<li><strong>什么时候更新</strong>：记忆漂移/过时，全量重查不现实——可行路径是只盯易变信息，或按访问频次动态调做梦节奏。</li>
+<li><strong>怎么防止表征腐烂</strong>：Wiki+原始日志搜索组合最优，但抽象层必须持续花算力维护，否则错觉和幻觉越滚越大。</li>
+</ol>
+<h3 id="vs">编译保真度核验表（译文 vs 原文逐项）</h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>译文声称</th>
+<th>原文核验</th>
+<th>判定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>CL-Bench 代际跃迁（4.6 散乱→4.7/5 单文档+确认标记→5 闭环）</td>
+<td>逐代吻合</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Sonnet 3.7：225 文件夹/413 文件/1 徽章</td>
+<td>413 files, 225 folders, 1 badge（另 977,930 字符译文略）</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>3</td>
+<td>10,000 步第 4 主控文件夹，17 步建 6 删 9，游戏零操作</td>
+<td>原句吻合</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Fable 5：2 文件夹/9 文件+global.md/4 徽章</td>
+<td>nine files in two folders + global.md（图注 10 files/43,406 字符）</td>
+<td>✅ 口径一致</td>
+</tr>
+<tr>
+<td>5</td>
+<td>"连扔 3 个精灵球抓不到鲤鱼王"</td>
+<td>原文：<strong>连扔 7 个失败后</strong>写下规则"3+ 连败就 VARY timing"——译文把规则阈值误当事件</td>
+<td>⚠️ 轻微失真</td>
+</tr>
+<tr>
+<td>6</td>
+<td>record only failures 丢大部分增益</td>
+<td>Opus 5 −0.234 / Opus 4.7 −0.150（具体值译文略）</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Sonnet 4.6 提示后翻倍；Sonnet 5 自发 90%</td>
+<td>0.364→0.641（"近翻倍"）；9 out of 10</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Mt. Moon 三次跌落、退回上一城镇失败</td>
+<td>原句吻合（Pewter City；1,935 动作数译文略）</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Stainless 35 万文件/4.2 亿 tokens/25 题/128 会话</td>
+<td>350,000 files / 420M tokens / 25 questions / 128 sessions</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Wiki 13%→48%；+搜索 54%→61% vs 纯搜索 53%；省 2 万 tokens/题</td>
+<td>全部吻合</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Harvey LAB 跨文档 87% vs 73%；单文档无优势</td>
+<td>吻合（24 题并购案）</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Wiki 膨胀超原始文档</td>
+<td>68 页/255 链/203KB vs 10 文档 115KB = 1.77×（数字译文略）</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>13</td>
+<td>多 Agent 冲突 41/57=72% → 独立页+逐字引用后 100%</td>
+<td>吻合</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>14</td>
+<td>断链 9 条重指 + 3 新页</td>
+<td>吻合（38 条目 225 链→41 条目 278 链，译文略）</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>15</td>
+<td>MEMORY.md 前 200 行或 25 KB</td>
+<td>原文即引 Claude Code 文档原数字</td>
+<td>✅</td>
+</tr>
+</tbody>
+</table>
+<p><strong>编译者增项（原文没有）</strong>：「我理解的就是要把更加原子性的东西交给 LLM」（个人注解）、「晚上容易emo」（玩笑）。<strong>原文增量（译文省略）</strong>：CL-Bench 各模型具体 reward 值；Fable 5 global.md 的 dashboard 结构（当前目标+道馆预写计划+自己的记忆使用规则）；无记忆版跑 3,000 动作仍未到 Cerulean；Wiki 规模演进数字。</p>
+<h2 id="_5">查询拓展</h2>
+<ul>
+<li><strong>sleep-time compute</strong>（Letta + UC Berkeley，<a href="https://arxiv.org/abs/2504.13171">arXiv:2504.13171</a>）：原文引用的空闲期重组织上下文思想源头，与库内 <code>explore/2026-09-10-Agent记忆离线整理</code> 精读篇同源。</li>
+<li><strong>Karpathy LLM Wiki</strong>（<a href="https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f">gist</a>）：Wiki 表征思路出处，库内笔记流程（Step 3.5 双向关联）即同一思想。</li>
+<li><strong>Claude Plays Pokémon</strong>（David Hershey）：salience 实验载体，YouTube 有实况可精听。</li>
+<li><strong>Harvey LAB</strong>（<a href="https://github.com/harveyai/harvey-labs">github.com/harveyai/harvey-labs</a>）：法律基准开源，可复用其"文档集→生成 brief→按 criteria 评分"范式自建记忆评测。</li>
+<li><strong>后续可查</strong>：Managed Agents dreams 官方文档（platform.claude.com/docs/en/managed-agents/dreams）——做梦调度参数与计费口径未在本篇展开。</li>
+</ul>
+<h2 id="_6">归纳总结</h2>
+<ol>
+<li><strong>记忆系统 = 分层预测器</strong>：在线笔记是在赌未来用得上，离线做梦用算力修正赌注——"生活只能向后理解，必须向前度过"的工程化。</li>
+<li><strong>salience 判断已是模型能力的一部分</strong>：代际差异不在会不会记，而在懂不懂"屏幕能读到的别记"；对强模型写死记忆规则反而有害（record-only-failures 实锤 -0.234）。</li>
+<li><strong>Dreaming 五能力可归纳为两组</strong>：质量组（对照 transcript 纠错、补断链）+ 组织组（建 Wiki 表征、上浮注入、按目标对齐）；前者保真、后者降熵。</li>
+<li><strong>Wiki 表征有明确适用域</strong>：跨文档综合推理大胜（87% vs 73%）、单文档检索无增益、无维护会膨胀成"1.77× 原文的地图"——表征的价值在抽象不在详尽。</li>
+<li><strong>注入层铁律：极度克制</strong>。200 行/25 KB 是 Claude Code 实测出的索引上限；"塞太多既烧 token 又拉低指令遵循"与库内多.Agent 记忆剂量学笔记结论互证。</li>
+</ol>
+<h2 id="_7">趋势判断</h2>
+<ul>
+<li><strong>记忆管理权从 harness 移交模型</strong>：三篇实验（CL-Bench 代际、宝可梦 salience、规则反噬）共同指向"强模型自管理 &gt; 人工规则"，memory prompt 设计正在从"规定写法"退到"说明用途"。</li>
+<li><strong>离线巩固成为独立成本项</strong>：dreaming 需要算力维护表征（128 会话级投入），记忆系统的 ROI 评估要新增"维护算力 vs 检索节省"维度——本例 20,000 tokens/题的节省是可量化锚点。</li>
+<li><strong>文件系统+原始日志搜索仍是地基</strong>：原文把 transcript search 列为"记忆的基础"候选，与库内 2026-09-07「文件系统 74 分打脸专业记忆栈」笔记的方向一致——抽象表征是增值层而非替代层。</li>
+</ul>
+<h2 id="_8">关联分析</h2>
+<ul>
+<li>与库内 <code>2026-05-08-anthropic-managed-agents-dreaming-outcomes.md</code>：同一产品线（Managed Agents）的产品公告 vs 本文的方法论精读，本文补全了"做梦具体在干什么"的实验证据。</li>
+<li>与 <code>explore/2026-10-07-DCPM双过程记忆架构</code>：腾讯"昼夜分工"与 Anthropic 在线笔记/离线做梦同构，本文多了逐代际实验数据。</li>
+<li>与 <code>2026-05-22-Hermes-Agent四层记忆架构深度分析.md</code>：Hermes 的 MEMORY.md 注入层对应本文第 4 层（Injected Context），25 KB 上限可直接对表检查自家注入层是否超载。</li>
+<li>与 <code>explore/2026-09-10-Agent记忆离线整理-AutoDreamer区域重写与SleepTimeCompute精读.md</code>：sleep-time compute 思想同源，本文是 Anthropic 的工程落地版。</li>
+<li>与 <code>explore/2026-11-22-Agent记忆剂量学.md</code>：注入剂量结论（少了没用多了有害）两边互证，本文给了官方数字锚点。</li>
+</ul>
+<h2 id="_9">拓展应用推荐</h2>
+<ol>
+<li><strong>给自建 Agent 加"做梦"轮</strong>：空闲 cron 对照当日 transcript 纠错记忆文件——本库笔记流程（会话后双向关联+主题收口）已是半自动化版本，可补"对照原始会话日志核验记忆"一步。</li>
+<li><strong>Harvey LAB 式自建记忆评测</strong>：选自有项目文档集 → 25 题 → Wiki+搜索双通道对比得分，量化记忆改造收益，替代"感觉变聪明了"式验收。</li>
+<li><strong>注入层体检脚本</strong>：按 25 KB/200 行基线扫描 MEMORY.md 及各 Agent 注入文件，超限即报警。</li>
+<li><strong>多写者冲突预防</strong>：凡多 Agent 共写一表的设计（如共享 ledger），按本文教训改"一 Agent 一页+逐字引用"，冲突即失真。</li>
+</ol>
+<h2 id="_10">指南分析</h2>
+<table>
+<thead>
+<tr>
+<th>档位</th>
+<th>内容</th>
+<th>条件/门禁</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>可直接抄</td>
+<td>注入层 200 行/25 KB 上限；只给用途不给写法；记忆写"规则+验证方式"；每写者独立页防覆盖</td>
+<td>零成本，立即生效</td>
+</tr>
+<tr>
+<td>需算力预算</td>
+<td>Wiki 构建（128 会话级投入才从 13% 爬到 48%）；跨会话断链修补</td>
+<td>先算"维护算力 vs 20k tokens/题节省"再立项</td>
+</tr>
+<tr>
+<td>有边界慎用</td>
+<td>Wiki 用于单文档检索任务（无增益）；表征长期不维护（膨胀+幻觉滚雪球）</td>
+<td>维护 cadence 与访问频次挂钩</td>
+</tr>
+<tr>
+<td>未验证勿抄</td>
+<td>"按访问频次动态调做梦节奏"（原文仅建议未给数据）</td>
+<td>待官方后续实验或自建评测验证</td>
+</tr>
+</tbody>
+</table>
+<h2 id="_11">行动与回访</h2>
+<ul>
+<li><strong>P0（当日可做）</strong>：对自家 MEMORY.md 及 Hermes 记忆注入层做 25 KB/200 行体检，超限即瘦身为"索引+下沉"结构。</li>
+<li><strong>P1</strong>：把"对照 transcript 纠错"加进现有笔记收口流程（<code>backlink-and-sync-html</code> 之后补一步记忆核验）。</li>
+<li><strong>回访触发</strong>：Anthropic 发布 dreams 调度参数文档或 CL-Bench 2.0 时回访更新；证伪条件=自有注入层体检发现 25 KB 上限在自家任务上明显次优（如超限但指令遵循无损），则以实测推翻该基线并在本笔记追加增量块。</li>
+</ul>
+</body>
+</html>
