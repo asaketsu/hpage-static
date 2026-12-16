@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agent训练新范式-长程Agent蒸馏-学生种子与事后证据回放</title>
+
+<meta property="og:title" content="Agent训练新范式-长程Agent蒸馏-学生种子与事后证据回放" />
+<meta property="og:type" content="article" />
+<meta property="og:description" content="笔记 | tech-blue" />
+<meta property="og:image" content="https://hpage.top/covers/tech-blue.png" />
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+SC:wght@400..700&family=Noto+Serif+SC:wght@400..700&family=Space+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=DM+Sans:wght@400..700&family=Outfit:wght@400..700&family=Nunito:wght@400..700&family=Merriweather:wght@400..700&family=Playfair+Display:wght@400..700&family=Source+Sans+3:wght@400..700&family=Source+Serif+4:ital,wght@0,400..700;1,400..700&family=Fira+Code:wght@400..600&display=swap');
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Inter', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  line-height: 1.85;
+  font-weight: 450;
+  color: #1e293b;
+  background: #f0f4ff;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.75em;
+  font-weight: 700;
+  color: #1e1b4b;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0.6em;
+}
+
+/* ═══ 标题正式化（2026-08-19）：衬线字体+紧凑字距+适度收紧行高 ═══ */
+h1 {
+  font-family: 'Noto Serif SC', 'Source Serif 4', Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  font-size: 1.6em;
+}
+
+/* ═══ tag 行（2026-08-19）：原首行 #tag 被误解析为 h1，现降级为小号 chips ═══ */
+.tag-line {
+  font-size: 0.78em;
+  line-height: 2.1;
+  margin: 0 0 0.8em 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 10px;
+  background: #f1f0ff;
+  color: #7c3aed;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  font-size: 0.92em;
+  line-height: 1.7;
+  border: 1px solid #7c3aed30;
+}
+
+/* ═══ 生成日期徽标（2026-08-19）：tag 行下方 ═══ */
+.note-date {
+  font-size: 0.75em;
+  color: #1e293b88;
+  margin: -0.4em 0 1.2em 0;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.02em;
+}
+
+h2 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.35em;
+  font-weight: 600;
+  color: #1e1b4b;
+  margin-top: 1.8em;
+  margin-bottom: 0.5em;
+  border-bottom: 1px solid #e0e7ff;
+  padding-bottom: 6px;
+}
+
+h3 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.12em;
+  font-weight: 600;
+  color: #1e1b4bcc;
+  margin-top: 1.4em;
+}
+
+h4 {
+  font-size: 1em;
+  font-weight: 600;
+  color: #1e1b4baa;
+}
+
+a {
+  color: #6d28d9;
+  text-decoration: none;
+  border-bottom: 1px solid #6d28d930;
+  transition: border-color 0.2s;
+}
+
+a:hover {
+  border-bottom-color: #6d28d9;
+}
+
+code {
+  background: #f1f0ff;
+  color: #7c3aed;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+}
+
+pre {
+  background: #1e1b4b;
+  color: #e0e7ff;
+  border: none;
+  padding: 20px 24px;
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.6;
+  font-size: 0.88em;
+  margin: 1.2em 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+blockquote {
+  border-left: 4px solid #7c3aed;
+  margin: 1.2em 0;
+  padding: 12px 20px;
+  color: #1e293bcc;
+  background: #ede9fe;
+  border-radius: 0 6px 6px 0;
+}
+
+/* ═══ 首块引用=元信息块：字号0.75em对齐日期徽标，日期并入末行（2026-08-20）═══ */
+body > blockquote:first-of-type {
+  font-size: 0.75em;
+  font-style: normal;
+  line-height: 1.7;
+  padding: 8px 16px;
+  margin: 0.6em 0 1.2em 0;
+  opacity: 0.92;
+}
+body > blockquote:first-of-type p { margin: 0.15em 0; }
+body > blockquote:first-of-type .meta-date {
+  font-size: 1em;
+  color: #1e293b88;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  letter-spacing: 0.02em;
+  margin: 0.5em 0 0 0;
+}
+
+/* ═══ 有序列表：点缀色序号（Punk微排风）— 数字徽章替代默认数字 ═══ */
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: 2em;
+  margin-bottom: 0.4em;
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #7c3aed;
+  background: #7c3aed18;
+  border-radius: 999px;
+}
+
+/* ═══ checkbox 任务清单：方框可视化（配合 md2html_batch 的 [ ]→checkbox 转换） ═══ */
+input[type="checkbox"] {
+  accent-color: #7c3aed;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.45em;
+  flex-shrink: 0;
+}
+li:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  padding-left: 0;
+  margin-left: 0;
+}
+li:has(> input[type="checkbox"]) input {
+  margin-top: 0.42em;
+}
+
+/* ═══ 图片叙事：图片属于文章叙事的一部分，配呼吸空间 ═══ */
+img {
+  display: block;
+  margin: 1.5em auto;
+  max-width: 100%;
+  border-radius: 8px;
+}
+figure {
+  margin: 1.6em 0;
+}
+
+/* ═══ 代码块 macOS 窗口（Punk微排风）：主题色底 + 红黄绿三点 ═══ */
+pre {
+  position: relative;
+  padding-top: 30px;
+  border-radius: 10px;
+}
+pre::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: 20px 0 0 #febc2e, 40px 0 0 #28c840;
+}
+
+/* ═══ 删除线：失效内容标记（Punk微排） ═══ */
+del {
+  color: #1e293b88;
+  text-decoration-color: #7c3aedaa;
+}
+
+/* ═══ 列表悬挂缩进（修复长文本换行顶格）：适配移动端 + Punk微排序号风 ═══ */
+ul, ol {
+  padding-left: max(1em, min(1.5em, calc((100vw - 320px) * 0.05)));
+}
+li {
+  padding-right: 0.5em;
+  line-height: 1.65;
+}
+li > ul, li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0.3em;
+}
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0 !important;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: max(1.6em, calc((100vw - 320px) * 0.1));
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: clamp(0.7em, 2.5vw, 0.78em);
+  font-weight: 600;
+  color: #7c3aed;
+  background: #7c3aed18;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* ═══ table：样式化（2026-08-14 修复——曾误设 display:none 导致所有笔记表格隐形） ═══ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.4em 0;
+  font-size: 0.92em;
+  line-height: 1.55;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #e0e7ff;
+  border-radius: 6px;
+  font-feature-settings: 'tnum' 1, 'liga' 0;
+}
+th, td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid #e0e7ff;
+  display: table-cell;
+}
+th {
+  background: #ede9fe;
+  font-weight: 600;
+  color: #7c3aed;
+  border-bottom: 2px solid #7c3aed;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #ede9fe80; }
+
+img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 8px 0;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: #e0e7ff;
+  margin: 2.5em 0;
+}
+
+ul, ol {
+  padding-left: 1.6em;
+}
+
+li { margin-bottom: 4px; }
+
+strong { color: #1e1b4b; }
+
+
+
+/* 响应式 */
+@media (max-width: 640px) {
+  body { padding: 20px 16px; }
+  h1 { font-size: 1.45em; }
+  h2 { font-size: 1.2em; }
+  pre { padding: 14px 16px; font-size: 0.82em; }
+}
+
+/* 打印优化 */
+@media print {
+  body { background: white; color: black; max-width: 100%; }
+  pre { border: 1px solid #ddd; box-shadow: none; }
+  a { color: #333; border-bottom: none; }
+}
+</style>
+</head>
+<body><!--HPGATE--><script>(function(){
+"use strict";
+if(location.hostname!=="hpage.top"&&location.hostname!=="www.hpage.top")return;
+var S="25b2c244d2406b3ba7a2d9a885b29392",H="63ff3da78c281ed6a51bd4e525de71a2e46012464e9874ca013b3189cbf63730",I=600000,K="hpgate_v2",TTL=600000,bc=null;
+try{bc=new BroadcastChannel("hpgate_bc")}catch(e){}
+try{localStorage.removeItem(K)}catch(e){}
+function load(){try{var v=JSON.parse(sessionStorage.getItem(K)||"null");if(v&&v.h===H&&typeof v.t==="number"&&Date.now()-v.t<TTL)return v}catch(e){}return null}
+function save(t){try{sessionStorage.setItem(K,JSON.stringify({h:H,t:t}))}catch(e){}}
+function drop(){try{sessionStorage.removeItem(K)}catch(e){}}
+function relock(){drop();location.replace(location.pathname+"?_g="+Date.now())}
+function unlockedState(){
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if(d.q===1){var v=load();if(v){try{bc.postMessage({a:1,h:H,t:v.t})}catch(e){}}}};
+function chk(){
+var v=load();
+if(!v){relock();return}
+fetch(location.pathname+"?_g="+Date.now(),{cache:"no-store"})
+.then(function(r){return r.text()})
+.then(function(t){
+var m=t.match(/H="([0-9a-f]{64})"/);
+if(!m||m[1]!==H)relock();
+}).catch(function(){});
+}
+setInterval(chk,60000);
+window.__hpgateCheck=chk;
+}
+var ok=!!load();
+if(ok){unlockedState();return}
+var st=document.createElement("style");
+st.id="hpgate-style";
+st.textContent="body>*:not(#hpgate){display:none!important}body{overflow:hidden!important;background:#0d1020!important}";
+document.head.appendChild(st);
+var o=null,pw=null,err=null,go=null,pending=null;
+function showGate(){
+pending=null;
+o=document.createElement("div");
+o.id="hpgate";
+o.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 50% 40%,#1b2140 0%,#0d1020 60%,#090b16 100%);font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;";
+o.innerHTML='<div style="width:min(360px,86vw);padding:40px 36px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.5);text-align:center;">'
++'<div style="font-size:34px;margin-bottom:10px;">🔐</div>'
++'<div style="color:#e8eaf6;font-size:17px;font-weight:600;letter-spacing:.5px;margin-bottom:22px;">私有知识库 · 访问验证</div>'
++'<input id="hpgate-pw" type="password" autocomplete="off" placeholder="请输入访问密码" style="width:100%;box-sizing:border-box;padding:12px 14px;font-size:16px;color:#e8eaf6;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:10px;outline:none;" />'
++'<div id="hpgate-err" style="color:#ff8a8a;font-size:13px;height:18px;margin:8px 0 2px;"></div>'
++'<button id="hpgate-go" style="width:100%;padding:12px;font-size:15px;font-weight:600;color:#fff;background:linear-gradient(135deg,#5b6ee8,#7c4de8);border:none;border-radius:10px;cursor:pointer;">进入</button>'
++'</div>';
+(document.body||document.documentElement).appendChild(o);
+pw=o.querySelector("#hpgate-pw");err=o.querySelector("#hpgate-err");go=o.querySelector("#hpgate-go");
+go.addEventListener("click",unlock);
+pw.addEventListener("keydown",function(e){if(e.key==="Enter")unlock()});
+setTimeout(function(){try{pw.focus()}catch(e){}},50);
+}
+function pass(broadcast,adoptT){
+var t=adoptT||Date.now();
+save(t);
+if(broadcast&&bc){try{bc.postMessage({u:1,h:H,t:t})}catch(e){}}
+if(pending){try{clearTimeout(pending)}catch(e){}pending=null}
+if(st){st.remove()}
+if(o){o.remove()}
+unlockedState();
+}
+function unlock(){
+var v=pw.value;
+if(!v)return;
+err.textContent="";
+if(!(window.crypto&&crypto.subtle&&window.TextEncoder)){err.textContent="当前环境不支持安全验证，请用 HTTPS 访问";return}
+crypto.subtle.importKey("raw",new TextEncoder().encode(v),{name:"PBKDF2"},false,["deriveBits"]).then(function(k){
+return crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new TextEncoder().encode(S),iterations:I},k,256);
+}).then(function(d){
+var h=Array.prototype.map.call(new Uint8Array(d),function(b){return("0"+b.toString(16)).slice(-2)}).join("");
+if(h===H)pass(true);
+else{err.textContent="密码不正确，请重试";pw.value="";pw.focus()}
+}).catch(function(){err.textContent="验证失败，请重试"});
+}
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if((d.a===1||d.u===1)&&d.h===H&&typeof d.t==="number"&&Date.now()-d.t<TTL)pass(false,d.t)};
+if(bc){try{bc.postMessage({q:1})}catch(e){}}
+if(bc){pending=setTimeout(showGate,300)}else{showGate()}
+})();
+</script><!--/HPGATE-->
+<h1 id="agent-care-opd">长程 Agent 蒸馏新范式：学生种子采集 + 事后证据回放（CARE-OPD）</h1>
+<blockquote>
+<p>探索日期 2026-12-16 | 兴趣等级 L3 | 来源 2 篇 arXiv 原文（CARE-OPD 全文精读 + HINT-SD 摘要/方法节） | 前序笔记：<code>explore/2026-12-14-模型训练-OPD对比信号设计-弱教师悖论与规则约束蒸馏.md</code>、<code>explore/2026-07-29-Agent蒸馏与长程规划2026-MAD-OPD与Physics-of-Planning.md</code>、<code>explore/2026-09-14-Agentic-RL训练配方全景-从单步LLM-RL到长程智能体强化学习.md</code></p>
+<p>本笔记性质：增量蒸馏。12-14 已覆盖 <strong>OPD 对比信号设计</strong>（"教什么"维度：KL 信号里混入任务无关成分的五条修复路线）；本次聚焦正交的<strong>轨迹采集与复用</strong>维度（"在哪教、教几次"维度）——长程 Agent（几十到上百 turn）下 OPD 的环境 rollout 成本问题与 prefix replay 管线的两个静态缺陷。不复述对比信号内容。</p>
+
+<p class="meta-date">生成日期 2026-12-16</p></blockquote>
+<h2 id="_1">摘要</h2>
+<p>CARE-OPD（arXiv:2611.34756，SJTU/上海创新研究院/JD，11-25）把长程 Agent 的 On-Policy Distillation 从"全在线"改造成<strong>环境解耦的 prefix replay</strong>，并修复其两大缺陷：采集端用<strong>学生种子教师补全</strong>（student-seeded teacher completions）+ <strong>响应级置信度门控</strong>扩大历史覆盖同时滤除不可靠监督；复用端用<strong>事后回放分配</strong>（hindsight replay allocation）——轨迹跑完后用下游执行证据选出真正关键的 turn 再回放。SWE-bench Verified 达 59.5%，端到端训练时间较异步在线 OPD 降 45%、环境交互降 44%。同族 HINT-SD（arXiv:2605.17873）从失败轨迹侧给出互补路线：稀疏选点 + 事后反馈自蒸馏。</p>
+<h2 id="4">核心发现（4 个）</h2>
+<h3 id="1-prefix-replay">1. Prefix replay 的质量由两个独立设计问题决定——这是全文最大的结构性贡献</h3>
+<p>论文把 replay 候选 (τ, t, y) 的未归一化训练质量分解为四因子乘积：</p>
+<pre><code>q̃(τ,t,y) = p_D(τ)          轨迹采样（池里有什么历史）
+          × q_alloc(t|τ)    turn 分配（回放轨迹中哪一步）
+          × π_θ(y|h_t)      响应采样（当前学生自己生成）
+          × g(h_t,y;B)      响应接受（置信度门控放行与否）
+</code></pre>
+<p>静态 prefix replay（含并发工作 ReOPD）的两个缺陷正好卡在第一、二因子：<strong>teacher-only 采集</strong>永远缺学生自己犯错后触达的状态（一个早期偏差会改变后面几十个 turn 的观测）；<strong>位置衰减调度</strong>假设有用监督集中在轨迹前段，但长程 Agent 的关键决策（诊断/纠错/验证）可出现在任意深度。实测印证：ReOPD 相对均匀回放仅 +0.2/-0.4/+1.2 分——位置调度在长轨迹上基本无效（κ=0.5 时轨迹第 10 turn 之后的权重只剩 0.1%）。</p>
+<h3 id="2-22-34">2. 学生种子 + 置信度门控是<strong>超可加组合</strong>：单独收益 2.2 分，合起来 3.4 分</h3>
+<ul>
+<li>采集机制：以概率 α=0.1 让<strong>冻结学生快照</strong>先走 1~K_max turn（K_max 取采集期平均轨迹长度，SWE 场景=72），教师从切换点续跑完成轨迹。学生 turn 只作上下文、永不作回放目标。</li>
+<li>代价：学生引入的历史落在教师分布外——切换点后前 3 个 turn 教师平均 top-token 概率降 2.1 点、熵升 39.4 mnat，低置信率 35.1%（全段 26.2%）。解法：响应级门控按 batch 内 γ=0.1 分位拒绝最低置信的 10% 候选，拒掉的响应零梯度但前缀保留。</li>
+<li>2×2 消融：teacher-only 无门控 53.7 / teacher-only+门控 54.5 / student-seeded 无门控 55.1 / <strong>student-seeded+门控 57.1</strong>（比基线 +3.4，超过两项单独收益之和 1.2 分）。γ 不能加大：0.5 时掉到 57.7——收益几乎全部来自滤掉那一小撮最不可靠的更新。</li>
+</ul>
+<h3 id="3-rollout-kv-cache-critic">3. 事后回放分配的增益全部来自"轨迹证据"，且用 rollout 教师 + KV cache 复用几乎追平独立 critic</h3>
+<p>轨迹终止后追加<strong>一个选择查询</strong>（复用 rollout 教师的轨迹 KV cache，免二次 prefill），judge 拿着完整轨迹+执行反馈+最终结果，按预算 r=0.4 选出被后续证据支持的 turn。消融链非常干净：</p>
+<ul>
+<li>均匀回放 53.7 / 随机子集(同 40% 预算) 53.7 → <strong>少回放本身不涨分</strong></li>
+<li>位置衰减 53.9 → <strong>固定深度调度不涨分</strong></li>
+<li>事后分配(rollout 教师) 57.3 / 独立 critic(Qwen3.5-122B) 57.6 → <strong>证据驱动 +3.6 分，专用 critic 只多 0.3 分不值一个 prefill</strong></li>
+<li>回放质量分布图：衰减规则把质量堆在前几 turn，事后分配铺开到前几十 turn 并保留长尾——纠错/恢复/验证动作的价值取决于轨迹里实际发生了什么，不是固定深度</li>
+</ul>
+<h3 id="4_1">4. 环境解耦训练第一次在性能上<strong>同时</strong>赢过在线训练——效率不再是用性能换的</h3>
+<p>同硬件对比（4 GPU 节点：1 教师 + 2 学生 rollout + 1 学生更新）：</p>
+<ul>
+<li>同步在线 OPD 7.5h / 57.7%，异步 5.5h / 57.1%（省 27% 时间但环境交互一条没省）</li>
+<li>Vanilla replay 2.9h / 53.7%（便宜但<strong>亏 4 分</strong>——历史太静态）</li>
+<li><strong>CARE-OPD 3.0h / 59.5%</strong>：比异步在线便宜 45%、环境动作少 44%，还多涨 2.4 分</li>
+<li>主表全胜：Qwen3.5-9B←27B，SWE-bench Verified 53.2→59.5（教师 67.2），BrowseComp-Plus 42.5→49.6；Qwen3-8B 冷启后 10.8→23.0（教师 43.0）</li>
+</ul>
+<p>结论定性：prefix replay 从"省钱的次优选项"升级为<strong>长程 Agent 的实用训练范式</strong>。附带发现：单 turn 在线 OPD 与全轨迹 OPD 差距仅 1.4/0.1/1.6 分且无稳定赢家——长轨迹累积学生误差后教师目标可靠性下降，全轨迹蒸馏价值有限，与 12-14 笔记"信号纯度"主题遥相呼应。</p>
+<h2 id="_2">关键概念</h2>
+<pre><code>CARE-OPD = 采集端(覆盖×可靠) + 复用端(证据分配)
+采集:  z~Bern(α=0.1) → 学生先走 K∈U{1..K_max} turn → 教师续跑
+       门控: P_T = mean(max top-token prob) &lt; batch γ=0.1 分位 → 弃更新
+复用:  轨迹终止 → 复用 KV cache 追加选择查询 → judge 选 r=40% turn
+       → 回放时剥离选择痕迹，学生只见原始前缀（无未来证据泄漏）
+超参:  α=0.1 / γ=0.1 / r=0.4 全部不敏感(±0.7 分内)，K_max=轨迹均长
+互补路线 HINT-SD(2605.17873): 失败轨迹 → 事后分析定位失败相关 step
+       → 同一策略当&quot;事后条件化教师&quot;(看前缀+反馈) 教&quot;裸前缀学生&quot;
+       → 只在选中 action span 上加蒸馏损失
+       BFCL v3/AppWorld 较稠密逐 turn 反馈 +13.6 分，单步训练时间 ÷2.26
+</code></pre>
+<p>两篇的公因子：<strong>相关性稀疏假设</strong>——长轨迹里值得学的决策是稀疏集，稠密监督（全轨迹 KL / 逐 turn 反馈）把算力花在低价值步上，且位置/顺序先验（"前段重要"）全部失效；正确做法是<strong>先看完整结局再回头定价早期决策</strong>。</p>
+<h2 id="_3">与现有工作的关联（含改进建议）</h2>
+<ul>
+<li><strong>与 12-14 OPD 对比信号笔记正交互补</strong>：那边修"教什么"（信号纯度），这边修"在哪教/教几次"（轨迹经济学）。两者可叠加——CARE-OPD 的门控本身就借鉴了 SAGE-OPD 的 turn 级置信度加权（那边已记录）。合并视角：一条完整的 OPD 工程检查单 = 信号纯度（对比对象）× 历史覆盖（学生种子）× 接受门控（置信分位）× 回放分配（事后证据）。</li>
+<li><strong>与 09-14 Agentic RL 配方笔记</strong>：长程 RL 的稀疏奖励归因难题，在蒸馏侧被"事后证据选择"绕开了——不需要 credit assignment，只需要"哪些 turn 值得重教"。若 RL 侧卡在归因，蒸馏侧是更便宜的替代路径。</li>
+<li><strong>P1 — 对 Hermes 自身</strong>：CARE-OPD 的"执行证据定价历史决策"思想可迁移到 error-case-library：失败会话复盘时，不均匀归因整条轨迹，先看最终结局再回标关键转折 turn（与 12-13 笔记 SE-GoS"执行轨迹是免费信号"同构）。</li>
+<li><strong>P2 — <code>quant-deep-learning</code> / <code>dp5-gpu-training-pipeline</code> skill 备注一条</strong>：小样本蒸馏场景（本地 9B 级学生）若做长程任务（量化 Agent 多轮回测），prefix replay 是最省 GPU 的路线——环境交互只在采集期发生。</li>
+<li><strong>与 07-29 MAD-OPD 笔记</strong>：当时记录的是单教师模仿阶段；如今管线已进化到"采集-复用解耦"，MAD-OPD 的对齐挖掘可叠在 CARE-OPD 的选择查询位。</li>
+</ul>
+<h2 id="actionable-insights">Actionable Insights</h2>
+<ol>
+<li><strong>长程蒸馏选型铁律</strong>：算力受限走 prefix replay（便宜 60%），但要同时上"学生种子 + 置信门控 + 事后分配"三件套——只有 vanilla replay 会亏 4 分；三件套超参极不敏感（α/γ/r 各扫 3-4 档全在 ±0.7 分内），工程实现成本低。</li>
+<li><strong>回放选择不要用位置先验</strong>：任何"轨迹前段更重要"的衰减调度在长程任务上都是错的——价值判定必须看轨迹结局。</li>
+<li><strong>judge 用 rollout 教师本人即可</strong>：复用 KV cache 追加一次选择查询 ≈ 独立 critic 效果（差 0.3 分），不值得为选择器单独部署大模型。</li>
+<li><strong>门控只滤 10%</strong>：置信度门控的价值集中在最不可靠的一小撮更新，把 γ 调大是负优化（删有用监督）。</li>
+</ol>
+<h2 id="_4">关键风险与盲点</h2>
+<ul>
+<li><strong>回放池陈旧</strong>：学生种子用的是冻结初始学生，训练中学生持续变化，池的代表性随时间衰减；论文承认需定期刷新池但未实现（作者明示，级别：官方论文 Limitations）。</li>
+<li><strong>置信度 ≠ 正确性</strong>：P_T 是分布确定性代理，教师自信地错时门控放行错误监督；被拒响应从未在环境执行，其环境后果不可观测（作者明示）。</li>
+<li><strong>教师-学生差距前提</strong>：BrowseComp-Plus 上 Qwen3 教师仅领先学生 4.6 分，该设置直接被排除——蒸馏红利依赖足够大的师生差距，接近教师水平时此管线无肉可吃（官方附录 D）。</li>
+<li><strong>基准口径</strong>：SWE-Gym 训练集与 SWE-bench Verified 评估、Deep Research 数据集自建 QC 管线——横向对比其他论文数字需谨慎（跨平台数字禁直接对标原则适用）。</li>
+<li>HINT-SD 的失败归因依赖事后分析质量，"局部证据误导"问题论文自己承认是根本性挑战（工具调用语法正确但隐含错误假设、晚期坏动作可能只是早期错误的下游），其 step 选择器本身可能选错位置。（社区复现缺失）</li>
+</ul>
+<h2 id="_5">一页速查</h2>
+<blockquote>
+<p><strong>长程 Agent 蒸馏 = 别全在线，也别傻回放</strong>：CARE-OPD 把 OPD 改成环境解耦 prefix replay，采集端 10% 轨迹让学生先走再教师补全（覆盖学生触达的历史）+ batch 内拒 10% 最低置信响应（滤不可靠监督，两项超可加 +3.4）；复用端轨迹跑完后用 KV cache 复用的选择查询按结局证据选 40% turn 回放（+3.6，位置衰减只 +0.2）。SWE-bench Verified 59.5%，比异步在线 OPD 省 45% 时间/44% 环境交互还多 2.4 分。HINT-SD 从失败侧互补：事后反馈条件化教师只教稀疏失败相关 span，+13.6 分 ÷2.26 时间。公因子：稠密监督在长程上是浪费，先看结局再定价早期决策。</p>
+</blockquote>
+<h2 id="_6">待深入</h2>
+<ul>
+<li>回放池刷新周期与学生漂移速率的定量关系（论文留白，与 11-29"证据型奖励"笔记的池化问题同构）</li>
+<li>事后选择查询的 judge prompt 设计（原文附录未完整展开选择查询模板）</li>
+<li>ReOPD、SAGE-OPD、TrOPD、TurnOPD、ATOD 五个并发工作细节——SAGE-OPD 的环境反馈选择与 CARE-OPD 事后分配的边界</li>
+<li>与 TTRL 三代（12-10 笔记）的样本效率横向对比：蒸馏侧环境交互 44% 节省 vs RL 侧投票信号成本</li>
+</ul>
+<h2 id="_7">来源列表</h2>
+<ol>
+<li>CARE-OPD: Collect for Coverage, Replay with Evidence — arXiv:2611.34756（SJTU/上海创新研究院/JD，2026-11-25，全文精读含消融与附录 E/F）</li>
+<li>HINT-SD: Targeted Hindsight Self-Distillation for Long-Horizon Agents — arXiv:2605.17873（2026-05-18 v1 / 10-02 v3，摘要+方法节）</li>
+<li>关联前序：本机 explore/ 2026-12-14 OPD 对比信号设计、2026-12-10 TTRL、2026-09-14 Agentic RL 配方、2026-07-29 MAD-OPD</li>
+</ol>
+</body>
+</html>
