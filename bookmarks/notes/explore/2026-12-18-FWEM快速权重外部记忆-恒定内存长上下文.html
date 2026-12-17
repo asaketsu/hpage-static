@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FWEM快速权重外部记忆-恒定内存长上下文</title>
+
+<meta property="og:title" content="FWEM快速权重外部记忆-恒定内存长上下文" />
+<meta property="og:type" content="article" />
+<meta property="og:description" content="笔记 | academic" />
+<meta property="og:image" content="https://hpage.top/covers/2026-12-18-FWEM%E5%BF%AB%E9%80%9F%E6%9D%83%E9%87%8D%E5%A4%96%E9%83%A8%E8%AE%B0%E5%BF%86-%E6%81%92%E5%AE%9A%E5%86%85%E5%AD%98%E9%95%BF%E4%B8%8A%E4%B8%8B%E6%96%87.png" />
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+SC:wght@400..700&family=Noto+Serif+SC:wght@400..700&family=Space+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=DM+Sans:wght@400..700&family=Outfit:wght@400..700&family=Nunito:wght@400..700&family=Merriweather:wght@400..700&family=Playfair+Display:wght@400..700&family=Source+Sans+3:wght@400..700&family=Source+Serif+4:ital,wght@0,400..700;1,400..700&family=Fira+Code:wght@400..600&display=swap');
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Source Serif 4', 'Noto Serif SC', Georgia, serif;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  line-height: 1.85;
+  font-weight: 450;
+  color: #2c2c2c;
+  background: #faf8f5;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.75em;
+  font-weight: 700;
+  color: #8b1a1a;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0.6em;
+}
+
+/* ═══ 标题正式化（2026-08-19）：衬线字体+紧凑字距+适度收紧行高 ═══ */
+h1 {
+  font-family: 'Noto Serif SC', 'Source Serif 4', Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  font-size: 1.6em;
+}
+
+/* ═══ tag 行（2026-08-19）：原首行 #tag 被误解析为 h1，现降级为小号 chips ═══ */
+.tag-line {
+  font-size: 0.78em;
+  line-height: 2.1;
+  margin: 0 0 0.8em 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 10px;
+  background: #f7f5f0;
+  color: #a0522d;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  font-size: 0.92em;
+  line-height: 1.7;
+  border: 1px solid #a0522d30;
+}
+
+/* ═══ 生成日期徽标（2026-08-19）：tag 行下方 ═══ */
+.note-date {
+  font-size: 0.75em;
+  color: #2c2c2c88;
+  margin: -0.4em 0 1.2em 0;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.02em;
+}
+
+h2 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.35em;
+  font-weight: 600;
+  color: #8b1a1a;
+  margin-top: 1.8em;
+  margin-bottom: 0.5em;
+  border-bottom: 1px solid #e8e0d4;
+  padding-bottom: 6px;
+}
+
+h3 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.12em;
+  font-weight: 600;
+  color: #8b1a1acc;
+  margin-top: 1.4em;
+}
+
+h4 {
+  font-size: 1em;
+  font-weight: 600;
+  color: #8b1a1aaa;
+}
+
+a {
+  color: #8b4513;
+  text-decoration: none;
+  border-bottom: 1px solid #8b451330;
+  transition: border-color 0.2s;
+}
+
+a:hover {
+  border-bottom-color: #8b4513;
+}
+
+code {
+  background: #f7f5f0;
+  color: #9a5b13;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+}
+
+pre {
+  background: #3c3226;
+  color: #f5f0e8;
+  border: none;
+  padding: 20px 24px;
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.6;
+  font-size: 0.88em;
+  margin: 1.2em 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+blockquote {
+  border-left: 4px solid #a0522d;
+  margin: 1.2em 0;
+  padding: 12px 20px;
+  color: #2c2c2ccc;
+  background: #f5f0e8;
+  border-radius: 0 6px 6px 0;
+}
+
+/* ═══ 首块引用=元信息块：字号0.75em对齐日期徽标，日期并入末行（2026-08-20）═══ */
+body > blockquote:first-of-type {
+  font-size: 0.75em;
+  font-style: normal;
+  line-height: 1.7;
+  padding: 8px 16px;
+  margin: 0.6em 0 1.2em 0;
+  opacity: 0.92;
+}
+body > blockquote:first-of-type p { margin: 0.15em 0; }
+body > blockquote:first-of-type .meta-date {
+  font-size: 1em;
+  color: #2c2c2c88;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  letter-spacing: 0.02em;
+  margin: 0.5em 0 0 0;
+}
+
+/* ═══ 有序列表：点缀色序号（Punk微排风）— 数字徽章替代默认数字 ═══ */
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: 2em;
+  margin-bottom: 0.4em;
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #a0522d;
+  background: #a0522d18;
+  border-radius: 999px;
+}
+
+/* ═══ checkbox 任务清单：方框可视化（配合 md2html_batch 的 [ ]→checkbox 转换） ═══ */
+input[type="checkbox"] {
+  accent-color: #a0522d;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.45em;
+  flex-shrink: 0;
+}
+li:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  padding-left: 0;
+  margin-left: 0;
+}
+li:has(> input[type="checkbox"]) input {
+  margin-top: 0.42em;
+}
+
+/* ═══ 图片叙事：图片属于文章叙事的一部分，配呼吸空间 ═══ */
+img {
+  display: block;
+  margin: 1.5em auto;
+  max-width: 100%;
+  border-radius: 8px;
+}
+figure {
+  margin: 1.6em 0;
+}
+
+/* ═══ 代码块 macOS 窗口（Punk微排风）：主题色底 + 红黄绿三点 ═══ */
+pre {
+  position: relative;
+  padding-top: 30px;
+  border-radius: 10px;
+}
+pre::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: 20px 0 0 #febc2e, 40px 0 0 #28c840;
+}
+
+/* ═══ 删除线：失效内容标记（Punk微排） ═══ */
+del {
+  color: #2c2c2c88;
+  text-decoration-color: #a0522daa;
+}
+
+/* ═══ 列表悬挂缩进（修复长文本换行顶格）：适配移动端 + Punk微排序号风 ═══ */
+ul, ol {
+  padding-left: max(1em, min(1.5em, calc((100vw - 320px) * 0.05)));
+}
+li {
+  padding-right: 0.5em;
+  line-height: 1.65;
+}
+li > ul, li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0.3em;
+}
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0 !important;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: max(1.6em, calc((100vw - 320px) * 0.1));
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: clamp(0.7em, 2.5vw, 0.78em);
+  font-weight: 600;
+  color: #a0522d;
+  background: #a0522d18;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* ═══ table：样式化（2026-08-14 修复——曾误设 display:none 导致所有笔记表格隐形） ═══ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.4em 0;
+  font-size: 0.92em;
+  line-height: 1.55;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #e8e0d4;
+  border-radius: 6px;
+  font-feature-settings: 'tnum' 1, 'liga' 0;
+}
+th, td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid #e8e0d4;
+  display: table-cell;
+}
+th {
+  background: #f5f0e8;
+  font-weight: 600;
+  color: #a0522d;
+  border-bottom: 2px solid #a0522d;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #f5f0e880; }
+
+img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 8px 0;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: #e8e0d4;
+  margin: 2.5em 0;
+}
+
+ul, ol {
+  padding-left: 1.6em;
+}
+
+li { margin-bottom: 4px; }
+
+strong { color: #8b1a1a; }
+
+
+        h1 { font-style: italic; }
+        h1::before { content: '§ '; color: #a0522d40; font-size: 0.7em; vertical-align: middle; }
+        
+
+/* 响应式 */
+@media (max-width: 640px) {
+  body { padding: 20px 16px; }
+  h1 { font-size: 1.45em; }
+  h2 { font-size: 1.2em; }
+  pre { padding: 14px 16px; font-size: 0.82em; }
+}
+
+/* 打印优化 */
+@media print {
+  body { background: white; color: black; max-width: 100%; }
+  pre { border: 1px solid #ddd; box-shadow: none; }
+  a { color: #333; border-bottom: none; }
+}
+</style>
+</head>
+<body><!--HPGATE--><script>(function(){
+"use strict";
+if(location.hostname!=="hpage.top"&&location.hostname!=="www.hpage.top")return;
+var S="25b2c244d2406b3ba7a2d9a885b29392",H="63ff3da78c281ed6a51bd4e525de71a2e46012464e9874ca013b3189cbf63730",I=600000,K="hpgate_v2",TTL=600000,bc=null;
+try{bc=new BroadcastChannel("hpgate_bc")}catch(e){}
+try{localStorage.removeItem(K)}catch(e){}
+function load(){try{var v=JSON.parse(sessionStorage.getItem(K)||"null");if(v&&v.h===H&&typeof v.t==="number"&&Date.now()-v.t<TTL)return v}catch(e){}return null}
+function save(t){try{sessionStorage.setItem(K,JSON.stringify({h:H,t:t}))}catch(e){}}
+function drop(){try{sessionStorage.removeItem(K)}catch(e){}}
+function relock(){drop();location.replace(location.pathname+"?_g="+Date.now())}
+function unlockedState(){
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if(d.q===1){var v=load();if(v){try{bc.postMessage({a:1,h:H,t:v.t})}catch(e){}}}};
+function chk(){
+var v=load();
+if(!v){relock();return}
+fetch(location.pathname+"?_g="+Date.now(),{cache:"no-store"})
+.then(function(r){return r.text()})
+.then(function(t){
+var m=t.match(/H="([0-9a-f]{64})"/);
+if(!m||m[1]!==H)relock();
+}).catch(function(){});
+}
+setInterval(chk,60000);
+window.__hpgateCheck=chk;
+}
+var ok=!!load();
+if(ok){unlockedState();return}
+var st=document.createElement("style");
+st.id="hpgate-style";
+st.textContent="body>*:not(#hpgate){display:none!important}body{overflow:hidden!important;background:#0d1020!important}";
+document.head.appendChild(st);
+var o=null,pw=null,err=null,go=null,pending=null;
+function showGate(){
+pending=null;
+o=document.createElement("div");
+o.id="hpgate";
+o.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 50% 40%,#1b2140 0%,#0d1020 60%,#090b16 100%);font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;";
+o.innerHTML='<div style="width:min(360px,86vw);padding:40px 36px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.5);text-align:center;">'
++'<div style="font-size:34px;margin-bottom:10px;">🔐</div>'
++'<div style="color:#e8eaf6;font-size:17px;font-weight:600;letter-spacing:.5px;margin-bottom:22px;">私有知识库 · 访问验证</div>'
++'<input id="hpgate-pw" type="password" autocomplete="off" placeholder="请输入访问密码" style="width:100%;box-sizing:border-box;padding:12px 14px;font-size:16px;color:#e8eaf6;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:10px;outline:none;" />'
++'<div id="hpgate-err" style="color:#ff8a8a;font-size:13px;height:18px;margin:8px 0 2px;"></div>'
++'<button id="hpgate-go" style="width:100%;padding:12px;font-size:15px;font-weight:600;color:#fff;background:linear-gradient(135deg,#5b6ee8,#7c4de8);border:none;border-radius:10px;cursor:pointer;">进入</button>'
++'</div>';
+(document.body||document.documentElement).appendChild(o);
+pw=o.querySelector("#hpgate-pw");err=o.querySelector("#hpgate-err");go=o.querySelector("#hpgate-go");
+go.addEventListener("click",unlock);
+pw.addEventListener("keydown",function(e){if(e.key==="Enter")unlock()});
+setTimeout(function(){try{pw.focus()}catch(e){}},50);
+}
+function pass(broadcast,adoptT){
+var t=adoptT||Date.now();
+save(t);
+if(broadcast&&bc){try{bc.postMessage({u:1,h:H,t:t})}catch(e){}}
+if(pending){try{clearTimeout(pending)}catch(e){}pending=null}
+if(st){st.remove()}
+if(o){o.remove()}
+unlockedState();
+}
+function unlock(){
+var v=pw.value;
+if(!v)return;
+err.textContent="";
+if(!(window.crypto&&crypto.subtle&&window.TextEncoder)){err.textContent="当前环境不支持安全验证，请用 HTTPS 访问";return}
+crypto.subtle.importKey("raw",new TextEncoder().encode(v),{name:"PBKDF2"},false,["deriveBits"]).then(function(k){
+return crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new TextEncoder().encode(S),iterations:I},k,256);
+}).then(function(d){
+var h=Array.prototype.map.call(new Uint8Array(d),function(b){return("0"+b.toString(16)).slice(-2)}).join("");
+if(h===H)pass(true);
+else{err.textContent="密码不正确，请重试";pw.value="";pw.focus()}
+}).catch(function(){err.textContent="验证失败，请重试"});
+}
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if((d.a===1||d.u===1)&&d.h===H&&typeof d.t==="number"&&Date.now()-d.t<TTL)pass(false,d.t)};
+if(bc){try{bc.postMessage({q:1})}catch(e){}}
+if(bc){pending=setTimeout(showGate,300)}else{showGate()}
+})();
+</script><!--/HPGATE-->
+<h1 id="fwem-mit-qwen35-4b-261227029">FWEM 快速权重外部记忆：梯度自由的恒定内存长上下文推理（MIT / Qwen3.5-4B / 2612.27029）</h1>
+<p class="tag-line"><span class="tag">#神经记忆</span> <span class="tag">#快速权重</span> <span class="tag">#长上下文</span> <span class="tag">#KV缓存</span> <span class="tag">#边缘推理</span> <span class="tag">#持续学习</span> <span class="tag">#测试时训练</span> <span class="tag">#Claude记忆分层</span></p>
+
+<blockquote>
+<p>探索日期 2026-12-18 | 选文策略 B（arXiv API 结构化查询，35 篇候选评分 Top4） | arXiv ID 2612.27029 | 提交 2026-12-16<br />
+出处：arXiv cs.CL（MIT，Samuel Yuan*、Hongning Wang*、Kaku Benti*，同等贡献） | 原文：https://arxiv.org/abs/2612.27029 | 代码：github.com/sdkyuanpanda/FWEM（占位，代码 AGPL-3.0 / 权重 MIT，即将释出）</p>
+
+<p class="meta-date">生成日期 2026-12-18</p></blockquote>
+<h2 id="_1">〇、定锚：我的现状与目标</h2>
+<p>我当前的记忆体系是「Agent 层外挂文本存储」：memorygraph + L1/L2/L3 分层 + RAG 检索，模型权重本身完全静态——这正是 FWEM 论文批判的路线（外部存储与模型权重断连，有经验与理论双重局限）。Jetson 侧约束：Orin Nano 统一内存有限（大模型一律外派），本地 4B 级模型跑长会话时 KV cache 随上下文线性膨胀是硬伤。前序笔记 2026-12-02《Titans 到 Nested Learning》已跟踪「架构级记忆」一线，FWEM 是该线的最新演化：把记忆做成<strong>独立于主干的新输入模态</strong>，用学习出来的写头/读门替代测试时梯度。本篇目标：搞清它的机制、真实收益数字、以及「读门=不确定性检测」这个可迁移思想能不能降级落到 Hermes 的记忆检索路由上。</p>
+<h2 id="_2">一、元数据与出处</h2>
+<ul>
+<li>标题：Fast Weight External Memory（FWEM）</li>
+<li>作者：Samuel Yuan*、Hongning Wang*、Kaku Benti*（MIT）</li>
+<li>领域：cs.CL / cs.AI，提交 2026-12-16（精读时 2 天，社区零覆盖，纯一手精读）</li>
+<li>基座：Qwen3.5-4B 混合架构（24 层 Gated DeltaNet + 8 层 GQA，262K 原生上下文，非思考模式）</li>
+<li>训练开销：290M 写头/读头/门参数 + 14.4M Stage3 LoRA，32K 步（batch 16），B200 约 521 GPU 小时</li>
+<li>代码：github.com/sdkyuanpanda/FWEM（README 尚为占位；代码许可证 AGPL-3.0，模型权重 MIT）</li>
+</ul>
+<h2 id="_3">二、核心方法（内容整理）</h2>
+<h3 id="1">1. 问题定义与设计立场</h3>
+<p>固定上下文窗口的模型在窗口滑动后丢失被逐出（evicted）的上下文。现有四条路各有硬伤：持续微调（测试时梯度昂贵且灾难性遗忘）、外部文本存储+RAG（存储与静态权重断连）、测试时训练 TTT（梯度步贵且脆）、固定线性更新规则如 δ-mem（表达力受限）。FWEM 立场：<strong>给预训练模型外挂一个固定大小的外部神经记忆网络，其权重就是记忆本体，由模型自己通过学习出的写头在前向传播中写入、通过学习出的门按需读出——全程零梯度步，不改主干架构</strong>。理论依据是 CLS 互补学习系统理论：慢速结构化知识（主干，冻结）与快速情景记忆（外挂 MLP，可塑）必须分离，直接改主干权重本身就违反稳定性-可塑性平衡。</p>
+<h3 id="2">2. 记忆本体与写路径</h3>
+<ul>
+<li>记忆是一个残差 MLP 块：x + MLP(x)，d=2,560，隐藏神经元 n=4d=10,240，共 52.4M 参数（fp32 约 200 MiB）。MLP 权重即记忆：每个神经元读 W1 的第 i 行、写 W2 的第 i 列，拼接成 w_i ∈ R^2d。</li>
+<li>写入：被逐出的 4K chunk 与「权重嵌入」拼接后过一遍语言模型。WeightProj（两层 MLP，R^2d→R^d，全神经元共享）把现有记忆权重映射为 n 个权重嵌入 e_1…e_n 追加在 chunk 后；因果注意力使每个 e_i 的末层隐状态 z_i 同时看到 chunk 内容与先前权重嵌入。</li>
+<li>FWP 写头（2 层 Transformer，20 头全自注意力 + SwiGLU，输出投影 R^d→R^2d）把 z_i 映射为每个神经元的更新 Δw_i，残差写入 W ← W + ΔW（更新缩放 1/√d）。关键：<strong>写记忆 = 一次前向传播，无反向传播</strong>。</li>
+<li>稳定配方：全部输入 RMS 归一化；空记忆初始化 W1~N(0,1/d)、W2=0（LoRA 式）；FWP 输出投影零初始化（训练早期不扰动记忆）；WQ/WP 初始化为单位阵。</li>
+</ul>
+<h3 id="3-token">3. 读路径：不确定性门控 + 记忆 token</h3>
+<ul>
+<li>读门是<strong>线性分类器</strong> g_t = σ(W_G·h_t + b_G)，阈值 τ=0：低于阈值正常从语言模型输出头采样；高于阈值把 h_t 路由到记忆头。设计意图：模型不确定时才回忆情景记忆。</li>
+<li>记忆查询头把 h_t 映射为 query q_t，过记忆 MLP 得 m_t = W_P(q_t + MLP(q_t))，作为<strong>下一个输入 token</strong> 喂回语言模型（替代文本 token）。单次回答最多连续读 64 个、总计 128 个记忆 token。</li>
+<li>空记忆时 MLP(q_t)=0，记忆 token 退化为隐状态的线性映射（潜在推理模式），不破坏原模型行为。</li>
+</ul>
+<h3 id="4">4. 三阶段训练管线</h3>
+<p>Stage1 重建（单段文本 K 块写入空记忆再复述）→ Stage2 续写（多段文本写入同一记忆后接续）→ Stage3 QA（用 Nemotron-3.5-Super-VL-120B 对 1K-4K chunk 出题，冻结基座做 on-policy 过滤：全 chunk 在上下文中答对、不在则答错的题才保留）。三阶段累计约 4B token 写入记忆、约 110M 目标 token 训练。训练数据 125M token：<strong>75% 是 coding-agent 轨迹、25% PG-19 书籍</strong>——用 agent 真实工作流做记忆训练数据是明确的设计选择。</p>
+<h2 id="_4">三、关键实验结果与数据</h2>
+<ul>
+<li>512K 检索（8K 窗口，Table 3）：BABILong QA1 上 FWEM 得 14.0，<strong>追平 YaRN 全上下文（14.0）</strong>，而 8K 纯窗口仅 3.0；显存 12.4GB vs 全上下文 28.0GB（Figure 1 实录：YaRN 512K 会幻觉出「医院」，FWEM 8K 窗口 + 读 11 个记忆 token 正确答出「厨房」）。</li>
+<li>突破原生上下文（262K→1M）：FWEM BBL QA1 24.0 vs StreamingLLM 17.0；prefill 30.0s vs 全注意力 54.6s（2.8×快）；峰值显存 12.4GB，16K 到 1M 恒定不变，比 1M YaRN 低 3.5×。</li>
+<li>文档级记忆（Table 4，文档整体逐出）：写入 0.5 秒 O(1)，对比 Attention Matching 47.3s、Cartridges 17,400s；LHealth 60K 上 45.2，是<strong>唯一 O(1) 方法跑赢自身无文档基线（39.0）的</strong>（全上下文 78.8 仍最高）。</li>
+<li>消融（Table 5）：禁用读取使 512K BABILong QA1 掉 12.0 分、LongHealth 掉 4.4 分；固定读策略（开头 16 连读/每 token 都读）均劣于学习门控，甚至差于不读；门阈值 τ±0.5 分别导致欠读损召回或过读无增益。</li>
+<li>可解释性（S3.5）：读概率与下一 token 熵强相关（从自信到不确定 token 读取率升 17×）；512K 扫描中开头读概率充当 8K 边界的二元逐出开关——门检测的是「上下文缺失」而非长度捷径。</li>
+<li>安全性（Table 6）：空记忆下 MMLU/GSM8K/IFEval 保持基座精度，外挂不伤本体。</li>
+</ul>
+<h2 id="_5">四、局限性（论文自述）</h2>
+<p>① 门控用固定代价前瞻标签做监督训练，脆弱且有失败模式；② 单个稠密 MLP 加性更新在数百次写入后互相干扰（附录 E），限制逐字查找与容量；③ 训练规模有限（4B 基座、521 GPU 时）；④ 写入有 prefill 开销——每个 4K chunk 要追加 10,240 个权重嵌入，未摊销时写入很贵。未来方向：门控换 RL 或后训练 <memory> token、稀疏记忆库、可学习遗忘、热插拔多用户记忆。</p>
+<h2 id="_6">五、查询拓展</h2>
+<ul>
+<li>GitHub 仓库实查（2026-12-18）：README 仍为占位「Coming soon」，无代码无权重——所有复现尝试暂不可行，只能等释出。许可证值得注意：代码 AGPL-3.0（强传染，禁混入公开项目），权重 MIT（可自由使用）。</li>
+<li>论文提交仅 2 天，HuggingFace/DDG/alphaXiv 等社区源按既有实测规律（&lt;7 天零覆盖）跳过，本篇为一手全文精读（arXiv HTML 全文 785KB，S1-S6 全章节 + Table 3/4/5/6 + 附录引用点均核对）。</li>
+<li>横向对照（来自论文 Table 3/4 同场竞技数据）：δ-mem（固定线性规则，O(1)）BBL 仅 3.0；Doc-to-LoRA（超网络注入 LoRA）文档任务几乎全零分；LCLM/AM-fast 是 O(N) 路线，显存/时延不可控——FWEM 在「O(1) 状态 + 可学习写入」这个格子目前没有同级对手。</li>
+</ul>
+<h2 id="_7">六、归纳总结</h2>
+<p>FWEM 的本质创新是三合一：<strong>记忆=外挂 MLP 的快速权重</strong>（而非 KV cache、文本库或主干参数）+ <strong>写=学习出的前向投影</strong>（而非测试时梯度或固定规则）+ <strong>读=不确定性门控</strong>（熵敏感，只在模型缺上下文时触发）。一句话：把「记忆」变成语言模型的一种新输入模态，像 VLM 塞图像 token 一样塞记忆 token，用 200MiB 固定状态换掉无限膨胀的 KV cache，显存从 O(N) 变 O(1)。</p>
+<h2 id="_8">七、趋势判断</h2>
+<ul>
+<li>架构级记忆线（Titans→HOPE→TTT→神经记忆模块→FWEM）正在收敛到一个清晰分工：主干冻结管推理、外挂可塑状态管记忆、测试时零梯度。FWEM 用「学习出的写头」替代「手工更新规则/梯度步」，是该线在「谁来写记忆」问题上的第三个答案（梯度→固定规则→学习写头），大概率是下一阶段主流。</li>
+<li>「读门∝下一 token 熵」给出了检索触发的新范式：<strong>按模型不确定性调度记忆读取</strong>，与「按时间/按位置驱逐」的 KV cache 路线正交，可叠加。</li>
+<li>训练数据 75% 用 coding-agent 轨迹——agent 工作流语料正式成为记忆训练的一等公民，这对所有做 agent 记忆的团队是信号。</li>
+<li>「每用户独立记忆 + 共享冻结主干」的形态天然指向端侧个性化部署：一个主干 N 份 200MiB 记忆，热插拔。</li>
+</ul>
+<h2 id="_9">八、关联分析</h2>
+<ul>
+<li>与 2026-12-02 笔记《Titans 到 Nested Learning/HOPE》同线：Titans 把记忆做进层间、FWEM 做成独立外挂模块且完全不动主干，后者对已部署模型更友好（attach 即用）。</li>
+<li>与 MemDecay（2607.10582，区域感知 KV 驱逐）互补：MemDecay 管窗口内 KV 驻留优先级，FWEM 管「逐出后去哪」——两者串联即完整上下文生命周期。</li>
+<li>与 Memory Compaction 率失真框架（2607.08032）呼应：FWEM 的加性写入是「有损压缩」，数百次写入的干扰正是其率失真代价的具象（论文附录 E 承认）。</li>
+<li>与 Hermes 记忆分层：memorygraph L1/L2/L3 + RAG 是文本路线；FWEM 提示神经路线的「门控触发」思想可平移到检索路由（见拓展应用）。</li>
+<li>Jetson 约束核对：FWEM 实测峰值 12.4GB（batch 1），超出 Orin Nano 8GB 统一内存；需 4-bit 量化 + 更小基座或 Orin NX 16GB 档才可能落地。</li>
+</ul>
+<h2 id="_10">九、拓展应用推荐</h2>
+<ul>
+<li>P1（可直接移植·零训练成本）：<strong>不确定性门控检索路由</strong>——FWEM 证明「读概率与模型熵强相关（17×）」。Hermes 的 knowledge-query/RAG 链路当前按规则路由，可增加一个轻量「不确定才检索」前置门：模型对当前查询的置信信号（如首次生成与复生成一致性、或 logits 熵代理）低于阈值才触发全库检索，砍掉高置信查询的检索时延。工作量：中；风险：低（门失败回退到必检索）。</li>
+<li>P1（待外部条件）：<strong>Jetson 长会话恒定内存推理</strong>——等 FWEM 权重释出（MIT 许可无障碍）后，评估「量化 Qwen3.5-4B + 8K 窗口 + FWEM」在 Orin 上的 4B 长会话方案，KV cache 封顶显存可控。前置条件：仓库释出代码与权重。</li>
+<li>P2（思路吸收）：<strong>记忆容量预算化</strong>——200MiB 固定记忆状态对应 Hermes 会话上下文管理的「预算化检索」支柱：给每会话设固定记忆预算而非无限追加，逼迫写入端做选择性。</li>
+<li>P2（数据侧）：<strong>agent 轨迹作记忆语料</strong>——Hermes 自身会话日志可参照 FWEM 的 Stage1-3 管线（写入-续写-QA 过滤）转化为记忆训练/评测数据，而非只做人读笔记。</li>
+<li>P3（明确不做）：代码集成——AGPL-3.0 传染性许可，按既有合规红线禁混入公开/私有交付项目；仅权重的 MIT 部分可用。</li>
+</ul>
+<h2 id="_11">十、指南分析</h2>
+<p>若要跟进复现或评估，操作指南：①watch github.com/sdkyuanpanda/FWEM 等释出（当前 README 占位，权重标 MIT）；②释出后第一步核对是否含 Qwen3.5-4B 预训练 FWP/门权重（自训 521 GPU 时不可承受）；③评估路径优先「下载权重→量化→Jetson 冒烟」而非重训；④评测用论文同款 BABILong QA1（512K）+ LHealth（60K 文档级）双档，对照其 Table 3/4 数字判衰减；⑤证伪线：若 4-bit 量化后 BBL QA1 从 14.0 掉到 8 以下、或峰值显存无法压进目标硬件预算，则端侧价值判断不成立，止步于思想吸收（P1 门控路由不依赖权重释出，可独立先行）。</p>
+<h2 id="_12">十一、行动启示与回访计划</h2>
+<ul>
+<li>立即可做：把「不确定性门控检索」登记为 knowledge-query 链路的候选优化项，下次触碰该链路时评估前置门可行性（不需要 FWEM 权重）。</li>
+<li>回访点：2027-01 中旬复查 FWEM 仓库释出状态（README 当前 TODO）；若释出，触发 P1 的 Jetson 评估流程。</li>
+<li>证伪/待验证条件：①若社区复现发现 FWEM 在多文档密集 QA 上召回显著劣于 RAG 文本路线（其 Table 4 QASPER 13.4 vs 全上下文 40.4 已是弱信号），则「神经记忆替代文本记忆」的长期判断需收回；②若权重释出后量化损失过大，端侧路线判死。以上两条出现任一即更新本笔记趋势判断。</li>
+</ul>
+<h2 id="_13">来源列表</h2>
+<ul>
+<li>arXiv abs 页 + HTML 全文：https://arxiv.org/abs/2612.27029 （https://arxiv.org/html/2612.27029v1）</li>
+<li>GitHub 仓库（占位状态实查）：https://github.com/sdkyuanpanda/FWEM</li>
+<li>检索路径：arXiv API submittedDate 窗口 [20261216 TO 20261218] + cs.AI/CL/LG + 关键词评分（35 候选，本文评分第 4，前三名均为硬件/机器人/化学信息学方向，兴趣匹配度低于本文）</li>
+</ul>
+</body>
+</html>
