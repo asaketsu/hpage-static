@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ARGUS-边缘端LLM推理资源竞争感知KV压缩</title>
+
+<meta property="og:title" content="ARGUS-边缘端LLM推理资源竞争感知KV压缩" />
+<meta property="og:type" content="article" />
+<meta property="og:description" content="笔记 | academic" />
+<meta property="og:image" content="https://hpage.top/covers/2026-12-21-ARGUS-%E8%BE%B9%E7%BC%98%E7%AB%AFLLM%E6%8E%A8%E7%90%86%E8%B5%84%E6%BA%90%E7%AB%9E%E4%BA%89%E6%84%9F%E7%9F%A5KV%E5%8E%8B%E7%BC%A9.png" />
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+SC:wght@400..700&family=Noto+Serif+SC:wght@400..700&family=Space+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=DM+Sans:wght@400..700&family=Outfit:wght@400..700&family=Nunito:wght@400..700&family=Merriweather:wght@400..700&family=Playfair+Display:wght@400..700&family=Source+Sans+3:wght@400..700&family=Source+Serif+4:ital,wght@0,400..700;1,400..700&family=Fira+Code:wght@400..600&display=swap');
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Source Serif 4', 'Noto Serif SC', Georgia, serif;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  line-height: 1.85;
+  font-weight: 450;
+  color: #2c2c2c;
+  background: #faf8f5;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.75em;
+  font-weight: 700;
+  color: #8b1a1a;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0.6em;
+}
+
+/* ═══ 标题正式化（2026-08-19）：衬线字体+紧凑字距+适度收紧行高 ═══ */
+h1 {
+  font-family: 'Noto Serif SC', 'Source Serif 4', Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  font-size: 1.6em;
+}
+
+/* ═══ tag 行（2026-08-19）：原首行 #tag 被误解析为 h1，现降级为小号 chips ═══ */
+.tag-line {
+  font-size: 0.78em;
+  line-height: 2.1;
+  margin: 0 0 0.8em 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 10px;
+  background: #f7f5f0;
+  color: #a0522d;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  font-size: 0.92em;
+  line-height: 1.7;
+  border: 1px solid #a0522d30;
+}
+
+/* ═══ 生成日期徽标（2026-08-19）：tag 行下方 ═══ */
+.note-date {
+  font-size: 0.75em;
+  color: #2c2c2c88;
+  margin: -0.4em 0 1.2em 0;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.02em;
+}
+
+h2 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.35em;
+  font-weight: 600;
+  color: #8b1a1a;
+  margin-top: 1.8em;
+  margin-bottom: 0.5em;
+  border-bottom: 1px solid #e8e0d4;
+  padding-bottom: 6px;
+}
+
+h3 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.12em;
+  font-weight: 600;
+  color: #8b1a1acc;
+  margin-top: 1.4em;
+}
+
+h4 {
+  font-size: 1em;
+  font-weight: 600;
+  color: #8b1a1aaa;
+}
+
+a {
+  color: #8b4513;
+  text-decoration: none;
+  border-bottom: 1px solid #8b451330;
+  transition: border-color 0.2s;
+}
+
+a:hover {
+  border-bottom-color: #8b4513;
+}
+
+code {
+  background: #f7f5f0;
+  color: #9a5b13;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+}
+
+pre {
+  background: #3c3226;
+  color: #f5f0e8;
+  border: none;
+  padding: 20px 24px;
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.6;
+  font-size: 0.88em;
+  margin: 1.2em 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+blockquote {
+  border-left: 4px solid #a0522d;
+  margin: 1.2em 0;
+  padding: 12px 20px;
+  color: #2c2c2ccc;
+  background: #f5f0e8;
+  border-radius: 0 6px 6px 0;
+}
+
+/* ═══ 首块引用=元信息块：字号0.75em对齐日期徽标，日期并入末行（2026-08-20）═══ */
+body > blockquote:first-of-type {
+  font-size: 0.75em;
+  font-style: normal;
+  line-height: 1.7;
+  padding: 8px 16px;
+  margin: 0.6em 0 1.2em 0;
+  opacity: 0.92;
+}
+body > blockquote:first-of-type p { margin: 0.15em 0; }
+body > blockquote:first-of-type .meta-date {
+  font-size: 1em;
+  color: #2c2c2c88;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  letter-spacing: 0.02em;
+  margin: 0.5em 0 0 0;
+}
+
+/* ═══ 有序列表：点缀色序号（Punk微排风）— 数字徽章替代默认数字 ═══ */
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: 2em;
+  margin-bottom: 0.4em;
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #a0522d;
+  background: #a0522d18;
+  border-radius: 999px;
+}
+
+/* ═══ checkbox 任务清单：方框可视化（配合 md2html_batch 的 [ ]→checkbox 转换） ═══ */
+input[type="checkbox"] {
+  accent-color: #a0522d;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.45em;
+  flex-shrink: 0;
+}
+li:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  padding-left: 0;
+  margin-left: 0;
+}
+li:has(> input[type="checkbox"]) input {
+  margin-top: 0.42em;
+}
+
+/* ═══ 图片叙事：图片属于文章叙事的一部分，配呼吸空间 ═══ */
+img {
+  display: block;
+  margin: 1.5em auto;
+  max-width: 100%;
+  border-radius: 8px;
+}
+figure {
+  margin: 1.6em 0;
+}
+
+/* ═══ 代码块 macOS 窗口（Punk微排风）：主题色底 + 红黄绿三点 ═══ */
+pre {
+  position: relative;
+  padding-top: 30px;
+  border-radius: 10px;
+}
+pre::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: 20px 0 0 #febc2e, 40px 0 0 #28c840;
+}
+
+/* ═══ 删除线：失效内容标记（Punk微排） ═══ */
+del {
+  color: #2c2c2c88;
+  text-decoration-color: #a0522daa;
+}
+
+/* ═══ 列表悬挂缩进（修复长文本换行顶格）：适配移动端 + Punk微排序号风 ═══ */
+ul, ol {
+  padding-left: max(1em, min(1.5em, calc((100vw - 320px) * 0.05)));
+}
+li {
+  padding-right: 0.5em;
+  line-height: 1.65;
+}
+li > ul, li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0.3em;
+}
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0 !important;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: max(1.6em, calc((100vw - 320px) * 0.1));
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: clamp(0.7em, 2.5vw, 0.78em);
+  font-weight: 600;
+  color: #a0522d;
+  background: #a0522d18;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* ═══ table：样式化（2026-08-14 修复——曾误设 display:none 导致所有笔记表格隐形） ═══ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.4em 0;
+  font-size: 0.92em;
+  line-height: 1.55;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #e8e0d4;
+  border-radius: 6px;
+  font-feature-settings: 'tnum' 1, 'liga' 0;
+}
+th, td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid #e8e0d4;
+  display: table-cell;
+}
+th {
+  background: #f5f0e8;
+  font-weight: 600;
+  color: #a0522d;
+  border-bottom: 2px solid #a0522d;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #f5f0e880; }
+
+img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 8px 0;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: #e8e0d4;
+  margin: 2.5em 0;
+}
+
+ul, ol {
+  padding-left: 1.6em;
+}
+
+li { margin-bottom: 4px; }
+
+strong { color: #8b1a1a; }
+
+
+        h1 { font-style: italic; }
+        h1::before { content: '§ '; color: #a0522d40; font-size: 0.7em; vertical-align: middle; }
+        
+
+/* 响应式 */
+@media (max-width: 640px) {
+  body { padding: 20px 16px; }
+  h1 { font-size: 1.45em; }
+  h2 { font-size: 1.2em; }
+  pre { padding: 14px 16px; font-size: 0.82em; }
+}
+
+/* 打印优化 */
+@media print {
+  body { background: white; color: black; max-width: 100%; }
+  pre { border: 1px solid #ddd; box-shadow: none; }
+  a { color: #333; border-bottom: none; }
+}
+</style>
+</head>
+<body><!--HPGATE--><script>(function(){
+"use strict";
+if(location.hostname!=="hpage.top"&&location.hostname!=="www.hpage.top")return;
+var S="25b2c244d2406b3ba7a2d9a885b29392",H="63ff3da78c281ed6a51bd4e525de71a2e46012464e9874ca013b3189cbf63730",I=600000,K="hpgate_v2",TTL=600000,bc=null;
+try{bc=new BroadcastChannel("hpgate_bc")}catch(e){}
+try{localStorage.removeItem(K)}catch(e){}
+function load(){try{var v=JSON.parse(sessionStorage.getItem(K)||"null");if(v&&v.h===H&&typeof v.t==="number"&&Date.now()-v.t<TTL)return v}catch(e){}return null}
+function save(t){try{sessionStorage.setItem(K,JSON.stringify({h:H,t:t}))}catch(e){}}
+function drop(){try{sessionStorage.removeItem(K)}catch(e){}}
+function relock(){drop();location.replace(location.pathname+"?_g="+Date.now())}
+function unlockedState(){
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if(d.q===1){var v=load();if(v){try{bc.postMessage({a:1,h:H,t:v.t})}catch(e){}}}};
+function chk(){
+var v=load();
+if(!v){relock();return}
+fetch(location.pathname+"?_g="+Date.now(),{cache:"no-store"})
+.then(function(r){return r.text()})
+.then(function(t){
+var m=t.match(/H="([0-9a-f]{64})"/);
+if(!m||m[1]!==H)relock();
+}).catch(function(){});
+}
+setInterval(chk,60000);
+window.__hpgateCheck=chk;
+}
+var ok=!!load();
+if(ok){unlockedState();return}
+var st=document.createElement("style");
+st.id="hpgate-style";
+st.textContent="body>*:not(#hpgate){display:none!important}body{overflow:hidden!important;background:#0d1020!important}";
+document.head.appendChild(st);
+var o=null,pw=null,err=null,go=null,pending=null;
+function showGate(){
+pending=null;
+o=document.createElement("div");
+o.id="hpgate";
+o.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 50% 40%,#1b2140 0%,#0d1020 60%,#090b16 100%);font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;";
+o.innerHTML='<div style="width:min(360px,86vw);padding:40px 36px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.5);text-align:center;">'
++'<div style="font-size:34px;margin-bottom:10px;">🔐</div>'
++'<div style="color:#e8eaf6;font-size:17px;font-weight:600;letter-spacing:.5px;margin-bottom:22px;">私有知识库 · 访问验证</div>'
++'<input id="hpgate-pw" type="password" autocomplete="off" placeholder="请输入访问密码" style="width:100%;box-sizing:border-box;padding:12px 14px;font-size:16px;color:#e8eaf6;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:10px;outline:none;" />'
++'<div id="hpgate-err" style="color:#ff8a8a;font-size:13px;height:18px;margin:8px 0 2px;"></div>'
++'<button id="hpgate-go" style="width:100%;padding:12px;font-size:15px;font-weight:600;color:#fff;background:linear-gradient(135deg,#5b6ee8,#7c4de8);border:none;border-radius:10px;cursor:pointer;">进入</button>'
++'</div>';
+(document.body||document.documentElement).appendChild(o);
+pw=o.querySelector("#hpgate-pw");err=o.querySelector("#hpgate-err");go=o.querySelector("#hpgate-go");
+go.addEventListener("click",unlock);
+pw.addEventListener("keydown",function(e){if(e.key==="Enter")unlock()});
+setTimeout(function(){try{pw.focus()}catch(e){}},50);
+}
+function pass(broadcast,adoptT){
+var t=adoptT||Date.now();
+save(t);
+if(broadcast&&bc){try{bc.postMessage({u:1,h:H,t:t})}catch(e){}}
+if(pending){try{clearTimeout(pending)}catch(e){}pending=null}
+if(st){st.remove()}
+if(o){o.remove()}
+unlockedState();
+}
+function unlock(){
+var v=pw.value;
+if(!v)return;
+err.textContent="";
+if(!(window.crypto&&crypto.subtle&&window.TextEncoder)){err.textContent="当前环境不支持安全验证，请用 HTTPS 访问";return}
+crypto.subtle.importKey("raw",new TextEncoder().encode(v),{name:"PBKDF2"},false,["deriveBits"]).then(function(k){
+return crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new TextEncoder().encode(S),iterations:I},k,256);
+}).then(function(d){
+var h=Array.prototype.map.call(new Uint8Array(d),function(b){return("0"+b.toString(16)).slice(-2)}).join("");
+if(h===H)pass(true);
+else{err.textContent="密码不正确，请重试";pw.value="";pw.focus()}
+}).catch(function(){err.textContent="验证失败，请重试"});
+}
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if((d.a===1||d.u===1)&&d.h===H&&typeof d.t==="number"&&Date.now()-d.t<TTL)pass(false,d.t)};
+if(bc){try{bc.postMessage({q:1})}catch(e){}}
+if(bc){pending=setTimeout(showGate,300)}else{showGate()}
+})();
+</script><!--/HPGATE-->
+<h1 id="argus-llm-kv">ARGUS：边缘端 LLM 推理的资源竞争感知运行时与质量预测 KV 压缩 — 内容整理</h1>
+<blockquote>
+<p><strong>来源</strong>：arXiv 每日精读（jbot 自主选文）<br />
+<strong>原文链接</strong>：https://arxiv.org/abs/2612.27983<br />
+<strong>作者</strong>：Go, Minyoung; Park, Taehyeong; Suh, MinJae; Uhm, Soeun; Lee, Jinkyu; Park, Yongjun 等<br />
+<strong>记录日期</strong>：2026-12-21<br />
+<strong>arXiv ID</strong>：2612.27983（2026-12-17 提交，31 页 14 图 9 表）</p>
+
+<p class="meta-date">生成日期 2026-12-21</p></blockquote>
+<p><strong>标签</strong>：#边缘计算 #KV缓存压缩 #LLM推理 #Jetson #资源调度 #QoS</p>
+<hr />
+<h2 id="_1">〇、定锚：我的现状与目标</h2>
+<p>我的现状：Jetson Orin 是全家自动化中枢（gateway/ollama/luxtts/视觉管线常驻），1209 定调后「系统稳定绝对优先」，本地推理车道必须带内存闸（available&lt;4.8G 拒单），且 OOM 连环杀曾波及 gateway。核心痛点：现有内存闸是<strong>静态单维</strong>的——只看 MemAvailable 数字，不感知"推理期间与其他进程的动态资源竞争"，也不评估压缩/降级对输出质量的影响。期望：从这篇论文里找「资源竞争感知 + 质量可预测降级」的工程模式，低成本移植到 Jetson 本地推理车道与 Hermes gateway 资源治理，时间尺度一周内可开始验证。</p>
+<h2 id="_2">一、内容详细整理</h2>
+<h3 id="11-soc-2026">1.1 问题定义：边缘 SoC 上的共执行资源竞争〔数据，2026〕</h3>
+<ul>
+<li>场景：手机/笔记本/嵌入式 GPU 上 LLM 推理与游戏、相机、CV 管线等共存，共享计算核、内存带宽、热包络。</li>
+<li>实测（Galaxy S25 + Qwen2.5-1.5B + 3D 游戏 PUBG）：游戏帧率从 90 FPS 跌到 28 FPS（-69%），LLM 解码延迟从 107 ms/token 涨到 373 ms/token（3.5×）。</li>
+<li>内存严重吃紧时 OS（LMKD/OOM Killer）直接杀掉其中一个进程——与我在 Jetson 上经历的「OOM 连环杀波及 gateway」完全同构。</li>
+<li>现有推理引擎（llama.cpp/ExecuTorch）假设独占执行，固定策略、不感知 co-runner。</li>
+</ul>
+<h3 id="12-2026">1.2 边缘竞争的三维波动特性〔观点，2026〕</h3>
+<ul>
+<li>计算竞争：前台图形管线与 LLM decode 循环共享 GPU 计算单元。</li>
+<li>内存竞争：统一内存架构（UMA）下，LLM 的权重+KV cache 直接占用 co-runner 的可用内存池。</li>
+<li>热竞争：CPU/GPU/内存控制器共享单一热包络，任一过载触发的热降频会拖累其他组件——竞争因此难以预测。</li>
+<li>共执行负载本身也动态波动：3D 游戏在大厅↔战斗间切换，GPU 利用率/内存足迹/温度剧烈起伏；LLM 侧 KV cache 随解码单调增长。</li>
+</ul>
+<h3 id="13-qcfquality-cost-function2026">1.3 核心方法：QCF（Quality Cost Function）质量成本预测〔方法，2026〕</h3>
+<ul>
+<li>动机：四类 KV 压缩策略（H2O/SnapKV 沿 token 轴、PyramidKV 沿 layer 轴、AdaKV 沿 attention head 轴）没有任何单一策略全场景占优；需要运行时按请求动态选策略，且<strong>必须快速</strong>（不能为每个策略跑一次完整 forward）。</li>
+<li>关键技巧「冻结传播」（frozen propagation）：复用 Engine 已算好的中间态——每层保留最近 N 个位置的 RoPE 后 query 行 Q 和前向注意力输出 X（仅多存 2Nd 个值/层）。对候选策略 c，把压缩后的 K/V 代入，只对这 N 行重算注意力，不跑 FFN、不跑 LM head、不用扰动后的前层重新生成 query。</li>
+<li>读出：经输出投影 W_o 后与基线做相对 ℓ2 误差（在 d 维残差流上按头实际贡献加权，天然跨 token/layer/head 三轴可比）。</li>
+<li>降本：W_o 用 rank-r 截断 SVD（r=d/256），投影成本 O(Nd²)→O(Ndr)；在线算一次缓存，无需离线准备。</li>
+<li>聚合：RMS 而非算术平均——压缩信息损失集中在少数 cell，RMS 重罚严重退化。</li>
+<li>三个关键超参实测：N=16 个最近 token 足够（4/8 tokens 掉 2.5-2.8 pp，32 tokens 计算翻倍无收益）；SVD 到 1/256 秩后计算量降到完整重跑的 0.98% 且精度保持。</li>
+<li>门控（gating）：设阈值 τ，最优策略的 QCF 仍 &gt;τ 时<strong>拒绝压缩</strong>、保留完整 KV——宁可不用压缩也不用错压缩。τ=0.20 时平均拒绝 26% 请求、精度提升 12.1 pp（BFCL 上拒绝 83%、提升 48.1 pp）；比随机拒绝同比例请求高 6.9 pp。</li>
+</ul>
+<h3 id="14-argus-2026">1.4 系统架构：ARGUS 双进程解耦〔方法，2026〕</h3>
+<ul>
+<li>Manager（资源管理）与 Engine（推理执行）两个独立进程，通过<strong>窄 IPC 契约</strong>通信：仅 3 种 JSON 消息（Heartbeat 状态上报 / Response 执行结果 Ok·Partial·Rejected / Directive 指令）。</li>
+<li>契约永不点名具体 KV 压缩技术——Manager 只下 budget 和 τ，Engine 自己决定用哪个技术；Engine 加新技术无需改契约；执行不了的指令回 Rejected，免能力协商。</li>
+<li>策略逻辑外置为 Lua 脚本：Manager 内嵌 Lua VM，1 Hz monitor-decide 循环；规则用 enter/exit 双阈值（enter&gt;exit 形成滞回抗抖动）；同一 Manager 二进制换平台只改脚本。</li>
+<li>内存压力特殊处理：因 OOM Killer/LMKD 一旦触发就是灾难，KV 压缩在内存压力<strong>一过 enter 阈值就立即执行</strong>（不等渐进）。</li>
+<li>指令集：kv.compress（带 budget+τ）、gpu.yield、gpu.offload、decode.delay（热压力下节流解码）。</li>
+<li>Engine 用 llama.cpp 内核，decode 速度与 llama.cpp 相当。</li>
+</ul>
+<h3 id="15-2026">1.5 关键实验结果〔数据，2026〕</h3>
+<ul>
+<li>QCF 选策略精度：6 个模型（Llama-3.2-1B/3B、Llama-3.1-8B、Qwen2.5-1.5B/3B/7B）上 QCF 全部第一，平均距 oracle 仅 5.1 pp（最佳固定策略 AdaKV/SnapKV 均差 7.7 pp）；且<strong>任何基准上不塌方</strong>（固定策略会塌：AdaKV 在 BFCL 只有 H2O 的 49%），QCF 在所有模型×基准组合都保持与最佳固定策略差距 &lt;10%。</li>
+<li>选择成本：QCF 一次决策约 0.77× 单次 decode forward 的 FLOPs（1K 上下文、S25 上 Qwen2.5-1.5B 约 75ms）；dNLL/KLD 探针要 51× QCF 的计算还差 1.4-1.6 pp。端到端 QCF 开销仅占 decode 时间 0.06-0.47%。</li>
+<li>端到端 QoS：llama.cpp 裸跑时 co-runner FPS 随上下文增长崩塌（8K 时 PUBG 剩 41.9%），Genshin 16K 时被 OOM 杀；GPUSched/Doppeladler 保 FPS 但 TBT 崩到 3.49×/18.7×（Doppeladler 还把 S25 热到关 Genshin）；H2O 只压 KV 也防不住 FPS 下跌。ARGUS 在全部 4 个场景保持 ≥95.6% 独占 FPS，S25 上 TBT 反而比 llama.cpp 短（0.36-0.87×），并避免 16K OOM；Xavier 上 TBT 1.09-1.46×，是唯一保住 FPS 的方法。</li>
+<li>12 小时真实轨迹评测：S25 连续 12 会话×25 查询，co-runner 轮换（Genshin→Idle→Chrome→YouTube），Manager 默认保留 75% KV；有 τ 门控的 QCF 在 Genshin 场景模拟精度 56.1% vs 无门控 49.8% vs 完整 KV 61.4%。</li>
+</ul>
+<h2 id="_3">二、查询拓展</h2>
+<h3 id="21-kv-2023-2026">2.1 KV 压缩四策略背景〔补充，2023-2026〕</h3>
+<ul>
+<li>H2O（2023）：按累计注意力分数驱逐 token，重 Pascal 场景弱。论文 BFCL 数据显示 H2O 在工具调用上最强（QCF 在 BFCL 上 86% 记录选它）。</li>
+<li>SnapKV（2024）：prefill 阶段聚类压缩 token 轴，长文档 recall 强（RULER 最强之一）。</li>
+<li>PyramidKV（2025）：沿 layer 轴分配差异预算（底层多留、顶层少留），在 RULER 上 1B 模型上最强但 BFCL 上塌到接近 0。</li>
+<li>AdaKV（2026）：沿 head 轴驱逐，RULER 上 ≥98% 最佳，但 BFCL 上只有 H2O 的 49%。</li>
+<li>结论：四策略各有统治域也各有塌方域——「没有免费午餐」在这个子领域被数据钉死，这正是运行时动态选择的存在依据。</li>
+</ul>
+<h3 id="22-2026">2.2 竞争感知推理的先行工作定位〔补充，2026〕</h3>
+<ul>
+<li>HeteroInfer/Doppeladler/GPUSched/Sereno：只调度 LLM 计算（何时/哪个处理器跑），不动 KV cache。</li>
+<li>LEGO：按渲染余量跳层，但每对（游戏,模型）要离线训 adapter——泛化差。</li>
+<li>Libra（2026）：按应用压缩+swap KV；mzCache（2026）：LLM 空闲时释放内存——都不处理<strong>推理中共执行</strong>竞争。</li>
+<li>KVServe（2026）：按带宽/SLO 自适应压缩 KV 传输，但质量只离线测。</li>
+<li>ARGUS 的差异化：压缩<strong>前</strong>预测质量成本 + 无质量保障时拒绝压缩。</li>
+</ul>
+<h2 id="_4">三、归纳总结</h2>
+<h3 id="31-">3.1 「预测-选择-门控」三层降级框架</h3>
+<pre><code>资源压力信号（内存/GPU/热/FPS）
+        │  Manager 1Hz monitor-decide（Lua 滞回规则）
+        ▼
+[预算]  kv.compress(budget, τ)   ← 只说要多少，不说怎么做
+        ▼
+Engine 内部：
+  ① QCF 打分池内每个策略（冻结传播，~1× decode FLOPs）
+  ② argmin QCF 选最优策略
+  ③ 门控：QCF(c*) &gt; τ → 拒绝压缩（保质量优先于省资源）
+        ▼
+Response: Ok / Partial(实际保留比例+reason) / Rejected
+</code></pre>
+<p>框架本质：<strong>把「要不要省资源」（策略层）与「怎么省才不坏」（机制层）与「省不动就承认」（门控层）拆成三个正交决策</strong>——每层职责单一、契约极窄。</p>
+<h3 id="32">3.2 三维护筛</h3>
+<ul>
+<li><strong>优点</strong>：证据强度高（真机 4 场景+6 模型 2482 记录/模型+12h 轨迹）；QCF 跨三轴（token/layer/head）统一可比的读出设计巧妙；开销 &lt;0.5% decode 即可换来「永不塌方」；拒绝压缩的门控哲学诚实（不假装压缩无代价）。</li>
+<li><strong>缺点/前提</strong>：实验平台是 S25+AGX Xavier，Orin 的 DLA/NPU 未覆盖（论文自认 NPU 留待 future work）；QCF 依赖「复用中间态」，需要改推理引擎内部（llama.cpp 内核定制），不是套在外面的 shim；τ 是手工选的 knee point（0.20/0.40），自适应 τ 未探索；Jetson Xavier 上 TBT 仍涨 9-46%——它保 co-runner 优先，牺牲 LLM 延迟。</li>
+<li><strong>借鉴点</strong>：窄 IPC 契约 + 策略外置 Lua 是可直接抄的架构模式；「enter/exit 滞回双阈值」可直接用到 Jetson 内存闸；「预算而非技术名」的下令方式适配任何可插拔降级手段（量化档位/上下文截断/并发限流）。</li>
+</ul>
+<h2 id="_5">四、趋势判断</h2>
+<h3 id="1-llm">趋势1：边缘 LLM 从「能跑」转向「共存」阶段（上升）</h3>
+<p>依据：2024-2025 的边缘推理工作（llama.cpp 生态、量化、KV 压缩）默认独占；2026 年 Libra/mzCache/ARGUS 集中爆发「共执行竞争」主题。对我：Jetson 多任务共存（ollama+luxtts+CV+gateway）正是这个趋势的本地实例，共存治理工具会越来越可用。</p>
+<h3 id="2kv-benchmark">趋势2：KV 压缩评估从离线 benchmark 转向运行时代理指标（上升）</h3>
+<p>依据：2023-2025 论文用 RULER/LongBench 离线精度说话；ARGUS 2026 用运行时可算的输出扰动（QCF）替代 accuracy，并证明与精度损失单调相关。风险面：固定策略的「单基准神话」将被逐条击破——我此前对 KV 压缩的选型若只看单一 benchmark 数字会踩坑。</p>
+<h3 id="3">趋势3：「拒绝降级」将成为质量敏感系统的标配门控模式（分化）</h3>
+<p>依据：ARGUS 的 τ 门控（2026）与我自己的内存闸「available&lt;4.8G 拒单」（1209 定调）同构——资源省不动时诚实拒绝而非硬降。机会：这个模式可从内存闸泛化到模型选择/上下文长度/并发数等所有降级维度。</p>
+<h3 id="4npu">趋势4：NPU 路径的竞争感知是空白（待验证）</h3>
+<p>依据：论文明言 NPU 留待 future work（2026-12）；Orin 的 DLA、手机 NPU 场景目前无对应工作。这是可观察的洼地，暂无行动价值但值得标记。</p>
+<h2 id="_6">五、关联分析</h2>
+<h3 id="51-kara260701237kv-cache">5.1 与 Kara（2607.01237，KV Cache 滑动窗口压缩）的关联</h3>
+<ul>
+<li>Kara 提供「压缩什么」（滑动窗口 KV 压缩 + Jetson 部署 P0），ARGUS 提供「何时压、压多少、压坏了怎么办」（运行时预算+质量预测+门控）。两者是垂直互补：Kara 是机制层，ARGUS 是策略层。若 Jetson 本地 LLM（ollama）做长会话，Kara 式压缩 + ARGUS 式门控是完整拼图。</li>
+</ul>
+<h3 id="52-memdecay260710582-kv">5.2 与 MemDecay（2607.10582，区域感知 KV 驱逐）的关联</h3>
+<ul>
+<li>MemDecay 按 KV 区域（system/scratchpad 半衰期差异）定驱逐优先级——属于「机制层」的另一种轴。ARGUS 的 QCF 是轴无关的（读出在残差流上按实际贡献加权），因此 QCF 打分器理论上可以直接给 MemDecay/H2O/SnapKV 等任意驱逐策略当裁判——这也是 ARGUS 契约「不点名技术」的设计意图。</li>
+</ul>
+<h3 id="53-jetson-1209">5.3 与 Jetson 内存闸（1209 定调）的关联</h3>
+<ul>
+<li>我的内存闸 = ARGUS Manager 的一个特例（只监测 MemAvailable 单信号 + 单一动作「拒单」）。论文证明：滞回双阈值 + 多信号（内存/热/TBT/co-runner 状态）+ 渐进动作族（yield/offload/delay/compress）比单阈值-单动作精细得多，且「立即压缩防 OOM Killer」正是我在 Jetson 踩过的坑的正解（OOM 连环杀波及 gateway）。</li>
+</ul>
+<h3 id="54-hermes-gateway">5.4 与 Hermes Gateway 的架构关联</h3>
+<ul>
+<li>ARGUS 的 Manager/Engine 解耦 + 窄 IPC + Lua 外置策略 ≈ Hermes 的 gateway/agent 分层 + skill 外置。可借鉴的具体点见「七、行动启示」。</li>
+</ul>
+<h2 id="_7">六、金句摘录</h2>
+<blockquote>
+<p>「契约永不点名 KV 压缩技术——Manager 只设 budget 和 τ，Engine 决定用哪个技术」— 控制平面与机制解耦的教科书表述，适配任何资源治理系统。</p>
+<p>「宁可不用压缩，也不用错压缩」— QCF 门控哲学：降级手段本身有质量代价，预测到代价超限时诚实拒绝。</p>
+<p>「压缩信息损失集中在少数 cell 而非均匀分布，所以用 RMS 而非算术平均」— 聚合统计量选择的微观洞察，适用于任何「损失集中型」指标的聚合。</p>
+</blockquote>
+<h2 id="_8">七、行动启示与回访</h2>
+<p>我的结论：<strong>保留</strong>「滞回双阈值 + 预算式下令 + 拒绝门控」三个模式；<strong>放弃</strong>在本机复刻 QCF（需定制推理引擎内部，且 1209 定调 Jetson 禁跑大程序，本地 KV 压缩收益有限）；<strong>改造</strong>「多信号渐进降级」为 Jetson 推理车道内存闸 v2。</p>
+<ul>
+<li><strong>行动1</strong>：内存闸 v2 评估——把现有单阈值（available&lt;4.8G 拒单）改造为滞回双阈值（enter 4.8G 立即拒/exit 6G 恢复，防边界抖动反复横跳），并加入 luxtts/ollama 常驻进程占用的感知。时间：本周内 | 触发条件：下次本地推理车道排障或改 luxtts wrapper 时顺带 | 验收标准：内存闸行为在 4.8-6G 区间不振荡，拒单/放行决策有日志可查。</li>
+<li><strong>行动2</strong>：gateway 侧「预算式下令」模式移植评估——cron/子代理资源指令改为「只给预算不给实现」（如「这个任务最多 2 次 LLM 调用」而非「用哪个模型」），保持契约稳定。时间：两周内评估，不急 | 触发条件：下次 delegate_task 出现「指定实现方式导致僵硬」的实际摩擦 | 验收标准：形成一页评估结论（做/不做+理由），不空转。</li>
+<li><strong>回访日期</strong>：2027-01-04（两周）。</li>
+<li><strong>待验证假设/证伪条件</strong>：假设「滞回双阈值能消除边界振荡」——若实施后日志显示仍频繁在拒/放行间切换（&gt;3 次/小时），说明滞回带宽度不够或信号噪声主导，需改用时间平滑而非纯阈值；假设「本地 KV 压缩在 Orin 上收益有限」——若 ollama 长会话实际出现 KV 内存压力导致的 OOM 记录，此假设被证伪，届时重新评估 QCF 式门控（工程量大，需 Colab/他机预研）。</li>
+</ul>
+<h2 id="_9">八、拓展应用推荐</h2>
+<ul>
+<li>Jetson 资源治理：enter/exit 滞回阈值模式 → 内存闸 v2、磁盘清理触发器、luxtts 按需退出逻辑（30min 闲置退出的阈值也可加滞回）。</li>
+<li>Hermes Skill 体系：「拒绝门控」→ 技能执行前预判质量（如 notes 校验 11 检查项即门控 τ），预判不过宁可不做/升级处理。</li>
+<li>量化盯盘：「预测-选择-门控」三层 → 信号过滤框架：先预测信号质量成本（量比/位置/分位），超阈值拒绝执行而非机械执行止损。</li>
+<li>任何多任务共存设备（手机/NAS）：NAS 安全三令场景下，「立即压缩防 OOM」模式 → NAS 上 ollama 模型驻留策略（内存压力一过线立即换出，不等 OOM）。</li>
+</ul>
+<h2 id="_10">九、指南分析</h2>
+<ul>
+<li>方法论价值：这篇论文的系统工程写作范式值得抄——①先用一张图把痛点量化到具体数字（90→28 FPS, 107→373 ms）立住动机；②方法节每个设计决策都给「为什么不用更简单的替代」（为什么不用 accuracy——运行时不可测；为什么不用 NLL/KLD——要额外 forward；为什么不用算术平均——损失集中）——这条「逐决策给反事实论证」的链条是系统论文可信度的来源，也适用于我写方案文档。</li>
+<li>工程判据可复用：N=16 的「足够采样」结论、SVD 1/256 秩保精度、RMS 聚合——三个都是「最小充分量」型判据，启发：给任何开销敏感设计找参数时，做 2×/0.5× 的邻域实验钉住 knee point，不要拍脑袋取整。</li>
+<li>反例价值：GPUSched/Doppeladler 保 FPS 但 TBT 崩到 18.7×——单目标优化的多目标系统里必然牺牲另一目标，多目标系统设计必须显式声明牺牲顺序（ARGUS 明确声明 co-runner QoS 优先）。</li>
+</ul>
+</body>
+</html>
