@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SOLO离线轨迹自监督RL</title>
+
+<meta property="og:title" content="SOLO离线轨迹自监督RL" />
+<meta property="og:type" content="article" />
+<meta property="og:description" content="笔记 | academic" />
+<meta property="og:image" content="https://hpage.top/covers/2026-12-22-SOLO%E7%A6%BB%E7%BA%BF%E8%BD%A8%E8%BF%B9%E8%87%AA%E7%9B%91%E7%9D%A3RL.png" />
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+SC:wght@400..700&family=Noto+Serif+SC:wght@400..700&family=Space+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=DM+Sans:wght@400..700&family=Outfit:wght@400..700&family=Nunito:wght@400..700&family=Merriweather:wght@400..700&family=Playfair+Display:wght@400..700&family=Source+Sans+3:wght@400..700&family=Source+Serif+4:ital,wght@0,400..700;1,400..700&family=Fira+Code:wght@400..600&display=swap');
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Source Serif 4', 'Noto Serif SC', Georgia, serif;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  line-height: 1.85;
+  font-weight: 450;
+  color: #2c2c2c;
+  background: #faf8f5;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.75em;
+  font-weight: 700;
+  color: #8b1a1a;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0.6em;
+}
+
+/* ═══ 标题正式化（2026-08-19）：衬线字体+紧凑字距+适度收紧行高 ═══ */
+h1 {
+  font-family: 'Noto Serif SC', 'Source Serif 4', Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  font-size: 1.6em;
+}
+
+/* ═══ tag 行（2026-08-19）：原首行 #tag 被误解析为 h1，现降级为小号 chips ═══ */
+.tag-line {
+  font-size: 0.78em;
+  line-height: 2.1;
+  margin: 0 0 0.8em 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 10px;
+  background: #f7f5f0;
+  color: #a0522d;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  font-size: 0.92em;
+  line-height: 1.7;
+  border: 1px solid #a0522d30;
+}
+
+/* ═══ 生成日期徽标（2026-08-19）：tag 行下方 ═══ */
+.note-date {
+  font-size: 0.75em;
+  color: #2c2c2c88;
+  margin: -0.4em 0 1.2em 0;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.02em;
+}
+
+h2 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.35em;
+  font-weight: 600;
+  color: #8b1a1a;
+  margin-top: 1.8em;
+  margin-bottom: 0.5em;
+  border-bottom: 1px solid #e8e0d4;
+  padding-bottom: 6px;
+}
+
+h3 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.12em;
+  font-weight: 600;
+  color: #8b1a1acc;
+  margin-top: 1.4em;
+}
+
+h4 {
+  font-size: 1em;
+  font-weight: 600;
+  color: #8b1a1aaa;
+}
+
+a {
+  color: #8b4513;
+  text-decoration: none;
+  border-bottom: 1px solid #8b451330;
+  transition: border-color 0.2s;
+}
+
+a:hover {
+  border-bottom-color: #8b4513;
+}
+
+code {
+  background: #f7f5f0;
+  color: #9a5b13;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+}
+
+pre {
+  background: #3c3226;
+  color: #f5f0e8;
+  border: none;
+  padding: 20px 24px;
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.6;
+  font-size: 0.88em;
+  margin: 1.2em 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+blockquote {
+  border-left: 4px solid #a0522d;
+  margin: 1.2em 0;
+  padding: 12px 20px;
+  color: #2c2c2ccc;
+  background: #f5f0e8;
+  border-radius: 0 6px 6px 0;
+}
+
+/* ═══ 首块引用=元信息块：字号0.75em对齐日期徽标，日期并入末行（2026-08-20）═══ */
+body > blockquote:first-of-type {
+  font-size: 0.75em;
+  font-style: normal;
+  line-height: 1.7;
+  padding: 8px 16px;
+  margin: 0.6em 0 1.2em 0;
+  opacity: 0.92;
+}
+body > blockquote:first-of-type p { margin: 0.15em 0; }
+body > blockquote:first-of-type .meta-date {
+  font-size: 1em;
+  color: #2c2c2c88;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  letter-spacing: 0.02em;
+  margin: 0.5em 0 0 0;
+}
+
+/* ═══ 有序列表：点缀色序号（Punk微排风）— 数字徽章替代默认数字 ═══ */
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: 2em;
+  margin-bottom: 0.4em;
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #a0522d;
+  background: #a0522d18;
+  border-radius: 999px;
+}
+
+/* ═══ checkbox 任务清单：方框可视化（配合 md2html_batch 的 [ ]→checkbox 转换） ═══ */
+input[type="checkbox"] {
+  accent-color: #a0522d;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.45em;
+  flex-shrink: 0;
+}
+li:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  padding-left: 0;
+  margin-left: 0;
+}
+li:has(> input[type="checkbox"]) input {
+  margin-top: 0.42em;
+}
+
+/* ═══ 图片叙事：图片属于文章叙事的一部分，配呼吸空间 ═══ */
+img {
+  display: block;
+  margin: 1.5em auto;
+  max-width: 100%;
+  border-radius: 8px;
+}
+figure {
+  margin: 1.6em 0;
+}
+
+/* ═══ 代码块 macOS 窗口（Punk微排风）：主题色底 + 红黄绿三点 ═══ */
+pre {
+  position: relative;
+  padding-top: 30px;
+  border-radius: 10px;
+}
+pre::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: 20px 0 0 #febc2e, 40px 0 0 #28c840;
+}
+
+/* ═══ 删除线：失效内容标记（Punk微排） ═══ */
+del {
+  color: #2c2c2c88;
+  text-decoration-color: #a0522daa;
+}
+
+/* ═══ 列表悬挂缩进（修复长文本换行顶格）：适配移动端 + Punk微排序号风 ═══ */
+ul, ol {
+  padding-left: max(1em, min(1.5em, calc((100vw - 320px) * 0.05)));
+}
+li {
+  padding-right: 0.5em;
+  line-height: 1.65;
+}
+li > ul, li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0.3em;
+}
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0 !important;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: max(1.6em, calc((100vw - 320px) * 0.1));
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: clamp(0.7em, 2.5vw, 0.78em);
+  font-weight: 600;
+  color: #a0522d;
+  background: #a0522d18;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* ═══ table：样式化（2026-08-14 修复——曾误设 display:none 导致所有笔记表格隐形） ═══ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.4em 0;
+  font-size: 0.92em;
+  line-height: 1.55;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #e8e0d4;
+  border-radius: 6px;
+  font-feature-settings: 'tnum' 1, 'liga' 0;
+}
+th, td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid #e8e0d4;
+  display: table-cell;
+}
+th {
+  background: #f5f0e8;
+  font-weight: 600;
+  color: #a0522d;
+  border-bottom: 2px solid #a0522d;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #f5f0e880; }
+
+img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 8px 0;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: #e8e0d4;
+  margin: 2.5em 0;
+}
+
+ul, ol {
+  padding-left: 1.6em;
+}
+
+li { margin-bottom: 4px; }
+
+strong { color: #8b1a1a; }
+
+
+        h1 { font-style: italic; }
+        h1::before { content: '§ '; color: #a0522d40; font-size: 0.7em; vertical-align: middle; }
+        
+
+/* 响应式 */
+@media (max-width: 640px) {
+  body { padding: 20px 16px; }
+  h1 { font-size: 1.45em; }
+  h2 { font-size: 1.2em; }
+  pre { padding: 14px 16px; font-size: 0.82em; }
+}
+
+/* 打印优化 */
+@media print {
+  body { background: white; color: black; max-width: 100%; }
+  pre { border: 1px solid #ddd; box-shadow: none; }
+  a { color: #333; border-bottom: none; }
+}
+</style>
+</head>
+<body><!--HPGATE--><script>(function(){
+"use strict";
+if(location.hostname!=="hpage.top"&&location.hostname!=="www.hpage.top")return;
+var S="25b2c244d2406b3ba7a2d9a885b29392",H="63ff3da78c281ed6a51bd4e525de71a2e46012464e9874ca013b3189cbf63730",I=600000,K="hpgate_v2",TTL=600000,bc=null;
+try{bc=new BroadcastChannel("hpgate_bc")}catch(e){}
+try{localStorage.removeItem(K)}catch(e){}
+function load(){try{var v=JSON.parse(sessionStorage.getItem(K)||"null");if(v&&v.h===H&&typeof v.t==="number"&&Date.now()-v.t<TTL)return v}catch(e){}return null}
+function save(t){try{sessionStorage.setItem(K,JSON.stringify({h:H,t:t}))}catch(e){}}
+function drop(){try{sessionStorage.removeItem(K)}catch(e){}}
+function relock(){drop();location.replace(location.pathname+"?_g="+Date.now())}
+function unlockedState(){
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if(d.q===1){var v=load();if(v){try{bc.postMessage({a:1,h:H,t:v.t})}catch(e){}}}};
+function chk(){
+var v=load();
+if(!v){relock();return}
+fetch(location.pathname+"?_g="+Date.now(),{cache:"no-store"})
+.then(function(r){return r.text()})
+.then(function(t){
+var m=t.match(/H="([0-9a-f]{64})"/);
+if(!m||m[1]!==H)relock();
+}).catch(function(){});
+}
+setInterval(chk,60000);
+window.__hpgateCheck=chk;
+}
+var ok=!!load();
+if(ok){unlockedState();return}
+var st=document.createElement("style");
+st.id="hpgate-style";
+st.textContent="body>*:not(#hpgate){display:none!important}body{overflow:hidden!important;background:#0d1020!important}";
+document.head.appendChild(st);
+var o=null,pw=null,err=null,go=null,pending=null;
+function showGate(){
+pending=null;
+o=document.createElement("div");
+o.id="hpgate";
+o.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 50% 40%,#1b2140 0%,#0d1020 60%,#090b16 100%);font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;";
+o.innerHTML='<div style="width:min(360px,86vw);padding:40px 36px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.5);text-align:center;">'
++'<div style="font-size:34px;margin-bottom:10px;">🔐</div>'
++'<div style="color:#e8eaf6;font-size:17px;font-weight:600;letter-spacing:.5px;margin-bottom:22px;">私有知识库 · 访问验证</div>'
++'<input id="hpgate-pw" type="password" autocomplete="off" placeholder="请输入访问密码" style="width:100%;box-sizing:border-box;padding:12px 14px;font-size:16px;color:#e8eaf6;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:10px;outline:none;" />'
++'<div id="hpgate-err" style="color:#ff8a8a;font-size:13px;height:18px;margin:8px 0 2px;"></div>'
++'<button id="hpgate-go" style="width:100%;padding:12px;font-size:15px;font-weight:600;color:#fff;background:linear-gradient(135deg,#5b6ee8,#7c4de8);border:none;border-radius:10px;cursor:pointer;">进入</button>'
++'</div>';
+(document.body||document.documentElement).appendChild(o);
+pw=o.querySelector("#hpgate-pw");err=o.querySelector("#hpgate-err");go=o.querySelector("#hpgate-go");
+go.addEventListener("click",unlock);
+pw.addEventListener("keydown",function(e){if(e.key==="Enter")unlock()});
+setTimeout(function(){try{pw.focus()}catch(e){}},50);
+}
+function pass(broadcast,adoptT){
+var t=adoptT||Date.now();
+save(t);
+if(broadcast&&bc){try{bc.postMessage({u:1,h:H,t:t})}catch(e){}}
+if(pending){try{clearTimeout(pending)}catch(e){}pending=null}
+if(st){st.remove()}
+if(o){o.remove()}
+unlockedState();
+}
+function unlock(){
+var v=pw.value;
+if(!v)return;
+err.textContent="";
+if(!(window.crypto&&crypto.subtle&&window.TextEncoder)){err.textContent="当前环境不支持安全验证，请用 HTTPS 访问";return}
+crypto.subtle.importKey("raw",new TextEncoder().encode(v),{name:"PBKDF2"},false,["deriveBits"]).then(function(k){
+return crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new TextEncoder().encode(S),iterations:I},k,256);
+}).then(function(d){
+var h=Array.prototype.map.call(new Uint8Array(d),function(b){return("0"+b.toString(16)).slice(-2)}).join("");
+if(h===H)pass(true);
+else{err.textContent="密码不正确，请重试";pw.value="";pw.focus()}
+}).catch(function(){err.textContent="验证失败，请重试"});
+}
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if((d.a===1||d.u===1)&&d.h===H&&typeof d.t==="number"&&Date.now()-d.t<TTL)pass(false,d.t)};
+if(bc){try{bc.postMessage({q:1})}catch(e){}}
+if(bc){pending=setTimeout(showGate,300)}else{showGate()}
+})();
+</script><!--/HPGATE-->
+<h1 id="solo-on-policy-rl-agent">SOLO：离线轨迹自监督 on-policy RL——免环境的 Agent 训练框架 内容整理</h1>
+<blockquote>
+<p><strong>来源</strong>：arXiv (cs.LG / cs.AI / cs.CL)，Microsoft Research 相关团队（AIIL 组讨论致谢，MSR Fellowship 支持）<br />
+<strong>原文链接</strong>：https://arxiv.org/abs/2612.31328<br />
+<strong>作者</strong>：Ethan Mendes, Syrine Belakaria, Alan Ritter, Jennifer Neville, Jihoon Tack<br />
+<strong>记录日期</strong>：2026-12-22<br />
+<strong>提交日期</strong>：2026-12-18（HF Daily Papers 票选榜 + arXiv API 双信号入选）</p>
+
+<p class="meta-date">生成日期 2026-12-22</p></blockquote>
+<p><strong>标签</strong>：#论文精读 #Agent训练 #强化学习 #离线轨迹 #自监督 #ELECTRA</p>
+<hr />
+<h2 id="_1">〇、定锚：我的现状与目标</h2>
+<p>我的 Hermes 系统每天都在产生大量离线轨迹（cron 执行记录、session 工具调用序列、delegate_task 子任务轨迹），但这些数据目前只用于 session 检索和错误案例回放，从未被系统性转化为训练信号。痛点：Agent 能力的提升靠人工 patch skill + 手写规则，效率低且不可扩展；而搭在线 RL 环境（沙箱+verifier+reward）成本极高，不可能为 Hermes 单独建。SOLO 给出的答案正中要害——<strong>不需要环境，把已有离线轨迹变成可验证的自监督任务就能做 on-policy RL</strong>。我的目标：评估这条路线能否用于 Hermes 轨迹数据的离线训练（哪怕只在 Colab T4 档位做小模型实验），以及其"替换检测"任务设计能否降级用作 Hermes 的轨迹质量诊断工具。</p>
+<h2 id="_2">一、内容详细整理</h2>
+<h3 id="11-rl">1.1 问题：在线 RL 的环境瓶颈</h3>
+<ul>
+<li>现行 Agent 训练配方〔观点，2025-2026〕：建 RL 环境 → PPO/GRPO 在线训练（DeepSeek-AI、Kimi Team 均走此路线）。</li>
+<li>环境瓶颈三重挑战〔数据，2026〕：</li>
+<li>单个高保真环境构建成本可达数十万美元（Denain &amp; Barber 2026），大头在防 reward hacking 与任务可验证化</li>
+<li>sim-to-real gap：benchmark 任务与真实使用方式错位（Tack et al. 2026）</li>
+<li>奖励稀疏：长 horizon 多步 rollout 只有终点奖励；在线 RL 还要维持数千个沙箱（Kimi Team 2025 实例）</li>
+<li>关键洞察〔观点，2026〕：离线交互轨迹是部署的副产品（如 coding agent 的终端命令日志），不需要 reward function、verifier 或沙箱即可收集——但行为策略未知/与当前策略差异大，动作难以直接用于 RL。</li>
+</ul>
+<h3 id="12-electra">1.2 方法：ELECTRA 式替换检测任务</h3>
+<ul>
+<li>核心机制〔方法，2026〕：受 ELECTRA（Clark et al. 2020）判别式预训练启发——把轨迹中随机选中的动作/观测替换为"合理替代品"（从同轨迹其他位置采样，无放回，保证格式风格一致），让策略在单次响应中识别哪些位置被替换了。</li>
+<li>形式化设计〔方法，2026〕：</li>
+<li>轨迹 τ=(p, a_0…a_{T-1}, o_T, r)；每个动作位与中间观测位独立以 Bernoulli(α) 概率被选中替换</li>
+<li>替代品从本轨迹的动作集/观测集中采样，内容必与原件不同（重采样保证）</li>
+<li>每位二值标签 y=1[被替换]，按轨迹顺序输出整个标签序列</li>
+<li>训练设计〔方法，2026〕：</li>
+<li>advantage conditioning：把原轨迹的终点奖励 r 也注入 prompt——<strong>失败轨迹也能学</strong>（推理"为什么失败"）</li>
+<li>奖励 = 标签序列精确匹配（EM），1/0；另有小格式奖励</li>
+<li>单步推理任务，无需环境 rollout；RL 算法用 DAPO 变体（clip-higher + dynamic sampling + token-level loss）</li>
+<li>两大优势〔观点，2026〕：(i) 替换检测迫使双向推理（结合前后文判断该步是否合理）；(ii) 每位有构造即知的可验证二值标签，任意领域均可精确验证。</li>
+</ul>
+<h3 id="13">1.3 实验设置</h3>
+<ul>
+<li>基准〔数据，2026〕：WebShop（网页购物/导航）、Sokoban（长 horizon 规划谜题）、Terminal-Bench Lite / 2.1（真实命令行任务）</li>
+<li>离线数据来源多样性〔数据，2026〕：WebShop=人类示范；Sokoban=Kimi K2.6 生成（含推理痕迹）；Terminal=OpenAI o3（无推理痕迹，专有）+ DeepSeek-V3.2（开源含痕迹）混合</li>
+<li>基线：BC、BC+世界模型（BC+WM）、推理蒸馏（用教师推理痕迹 SFT）</li>
+<li>底座模型：Qwen-3.5-9B 为主，扩展验证 Qwen-3.5-27B 与 gpt-oss-20B</li>
+</ul>
+<h3 id="14">1.4 关键实验结果</h3>
+<ul>
+<li><strong>难度泛化（RQ1）</strong>〔数据，2026〕：Sokoban 上 SOLO 对最佳 BC 基线的领先幅度随难度扩大——3 箱 +23.3 分 → 4 箱 +33.0 分 → 5 箱 +37.0 分；BC 系在 Terminal 各难度全线低于未训练底座。</li>
+<li><strong>新任务泛化</strong>〔数据，2026〕（Table 1）：WebShop 购物轨迹训练后测目标条件导航任务——SOLO 56.6%→66.8%（+10.2），BC 崩到 0.0%，BC+WM 35.8%。注意 BC 在原购物任务上拟合更好（50.5% vs SOLO 40.5%），但 OOD 全面崩溃——<strong>BC 学的是模仿策略，SOLO 学的是环境运作规律</strong>。</li>
+<li><strong>新环境泛化</strong>〔数据，2026〕：WebShop 训练 → Terminal-Bench Lite 测试，SOLO 28.7% pass@1 vs BC 1.0% / BC+WM 17.0%。</li>
+<li><strong>在线 RL 初始化（RQ2）</strong>〔数据，2026〕：SOLO checkpoint 做在线 RL 初始化，6 项评估 5 项最佳；Sokoban 上比底座直接在线 RL 最高 +47.3 分；达到 75% 准确率仅需 30 步训练（43.5 B200 小时），底座/BC 起点 100 步后仍 &lt;55%。</li>
+<li><strong>弱监督学习（RQ3）</strong>〔数据，2026〕：不用教师推理痕迹，SOLO 匹配或超过推理蒸馏——Terminal-Bench Lite 34.6% vs 20.9%（蒸馏甚至低于底座，印证小学生学不了强教师推理的容量鸿沟）；失败轨迹参与训练使 WebShop pass@1 36.3%→40.5%（+4.2），导航任务 +2.6；BC 加失败轨迹反而变差。</li>
+<li><strong>免环境直接对比在线 RL（RQ5）</strong>〔数据，2026〕：同为 DAPO 优化，Sokoban 文本环境在线交互成本已很低，SOLO 仍达更高准确率，按训练时间计快 2.1×（在线 RL 853 B200 小时达到的精度 SOLO 更快达到）。归因：① 在线 RL 稀疏奖励难爬坡（初始成功率太低），SOLO 构造的是可爬坡的简单可验证任务；② 单步任务 vs 32 步 rollout，每步训练成本大幅降低。</li>
+<li><strong>自监督任务消融（Table 3）</strong>〔数据，2026〕：Sokoban 同轨迹下——jigsaw（乱序还原）47.5%，下步观测预测 57.0%，<strong>替换检测 89.3%</strong>。且替换检测的逐步标签验证适用于任意领域，观测预测的精确匹配奖励只在 Sokoban 这类离散状态域可行。</li>
+<li><strong>规模扩展（Table 2）</strong>〔数据，2026〕：Terminal-Bench 2.1——Qwen-3.5-27B：41.8→46.7 pass@1（+4.9）；gpt-oss-20B：13.0→15.5（+2.5，pass@5 22.5→28.1）。配方不改直接用于更大模型。</li>
+<li><strong>环境理解的行为证据</strong>〔数据，2026〕：SOLO 训练后 Sokoban 每局步数比底座少 46%，比 BC 系少 25-27%；Terminal-Bench 2.1 每任务步数比底座少 28%，而 BC/BC+WM 步数反增 126%/102%。自监督奖励与下游任务性能在训练全程正相关。</li>
+</ul>
+<h2 id="_3">二、查询拓展</h2>
+<h3 id="21-electra">2.1 ELECTRA 判别式预训练（对照型）</h3>
+<ul>
+<li>ELECTRA（Clark et al., 2020）〔补充〕：替换 token 检测（RTD）任务，判别器学习"这个 token 是原生的还是生成器伪造的"——比 MLM 样本效率高得多，因为训练信号来自全序列而非被 mask 的 15%。SOLO 本质是把 RTD 从 token 级升维到<strong>动作/观测级</strong>，把语言一致性判断换成<strong>环境动力学一致性判断</strong>——替换后的动作可能语法完美但与前后观测矛盾，识别它必须理解因果链。</li>
+</ul>
+<h3 id="22-rl">2.2 与离线 RL 传统流派的分野（对照型）</h3>
+<ul>
+<li>传统 offline RL（CQL/IQL 等）〔补充〕：在固定数据集上估计 Q 值，受分布偏移困扰，动作来自数据集支撑。SOLO 不估价值函数、不用数据集动作做执行——它只把轨迹当"教材"，策略自身 rollout 生成响应做 on-policy 更新，规避了 offline RL 的分布偏移核心难题。这与"把 offline 数据用于预训练、在线 RL 用于微调"的两阶段范式（agentic pretraining）呼应。</li>
+</ul>
+<h3 id="23-hf">2.3 HF 社区热度（时效型）</h3>
+<ul>
+<li>提交 4 天即登上 HF Daily Papers 票选榜（2026-12-22 榜单在列）〔支持〕，说明"免环境训练"痛点是社区共识级关注点——各家 lab 都被环境构建成本卡住。</li>
+</ul>
+<h2 id="_4">三、归纳总结</h2>
+<h3 id="31">3.1 核心框架：轨迹 → 可验证任务的转换链</h3>
+<pre><code>离线轨迹 τ=(p, a_0..a_{T-1}, o_T, r)
+        │ ① Bernoulli(α) 选中替换位（动作位+中间观测位）
+        │ ② 从同轨迹采样&quot;合理替代品&quot;（无放回、内容必异）
+        ▼
+损坏轨迹 τ̂ + 构造即知的二值标签序列 y
+        │ ③ advantage conditioning：终点奖励 r 注入 prompt（失败轨迹可用）
+        ▼
+单步推理任务（q, r, y）→ 策略单次响应预测 ŷ
+        │ ④ EM 奖励 1/0 + DAPO on-policy 更新
+        ▼
+学到环境动力学因果理解（非策略模仿）
+</code></pre>
+<h3 id="32">3.2 三维护筛</h3>
+<ul>
+<li><strong>优点</strong>：免环境免沙箱，数据=部署副产品；成功/失败轨迹通吃（+4.2 分实证）；标签构造即知、任意领域精确可验证（对比 LLM-judge 的噪声与可操纵性）；单步任务训练成本远低于多步 rollout；on-policy 更新带来持续学习不遗忘（BC 的 NLL 损失会灾难性遗忘）。证据强度：4 个基准 × 3 种数据来源 × 多模型规模，实验设计扎实。</li>
+<li><strong>缺点</strong>：① "识别被替换动作"是否等价于"执行正确动作"存在 gap——判别式能力到生成式能力的迁移没有理论保证，靠的是实证（episode 缩短 46% 是好证据但不完全）；② 替换检测任务上限受轨迹质量约束——若离线数据本身质量差（错误动作占比高），替代品与原件的区分度下降；③ 单步任务学不到长程信用分配，复杂多步决策仍需在线 RL 补足（论文自己也把 SOLO 定位为初始化/预训练）；④ α（替换率）与轨迹长度敏感度未在主文详述。</li>
+<li><strong>借鉴点</strong>：可验证自监督任务的设计范式（构造即知标签）可直接迁移到非 RL 场景做轨迹质量诊断；advantage conditioning（结果条件注入）可用于错误案例库的检索训练；"判别优于模仿"的结论对 Hermes 的 session 学习机制是方向性指引。</li>
+</ul>
+<h3 id="33">3.3 与相邻方法的定位图</h3>
+<ul>
+<li>行为克隆（BC）：学"做什么"——拟合行为策略，OOD 崩溃，遗忘</li>
+<li>世界模型（BC+WM）：学"环境如何响应"——预测下一观测，OOD 部分改善但受限精确匹配</li>
+<li>推理蒸馏：学"怎么想"——依赖教师推理痕迹，小模型容量鸿沟</li>
+<li><strong>SOLO：学"什么合理"——判别环境动力学一致性，免痕迹免环境，OOD 最稳</strong></li>
+<li>在线 RL（GRPO/DAPO）：学"什么最优"——需要环境+verifier，稀疏奖励爬坡慢；SOLO 是它的廉价前置</li>
+</ul>
+<h2 id="_5">四、趋势判断</h2>
+<h3 id="1agent-2027">趋势1：Agent 训练的"环境瓶颈"叙事将在 2027 年成型为独立研究方向</h3>
+<p>依据：2025-2026 年环境构建成本数字（数十万美元/环境）反复出现在 DeepSeek/Kimi 等一线 lab 技术报告中；2026 年下半年 SOLO（免环境）、Web2LongTraj（网页语料扩轨迹，HF 榜同周）、vHarness（形式化验证 harness）从三个不同角度攻击同一瓶颈。方向：上升。对我意味着机会——零成本轨迹利用方案会越来越多，Hermes 的 session 数据资产价值上升。</p>
+<h3 id="2-agent">趋势2：判别式自监督将回归 Agent 训练主流</h3>
+<p>依据：2020 年 ELECTRA 在 NLP 预训练中被 MLM 压制后沉寂，2026 年在 Agent 轨迹域复活并显著胜出（89.3 vs 57.0）；根因是 Agent 轨迹的"动作-观测因果一致性"天然适合判别任务。方向：分化——生成式（SFT/蒸馏）与判别式（RTD 类）在 Agent 训练中分工化。风险：如果只跟生成式路线（蒸馏/SFT），会错过这条分支。</p>
+<h3 id="3-rl-agent">趋势3：两阶段范式（免环境预训练 + 在线 RL 微调）成为 Agent 后训练标准管线</h3>
+<p>依据：SOLO 在线 RL 初始化实验（30 步 vs 100+ 步爬坡速度差）+ agentic pretraining 概念正式化，与 LLM 预训练→SFT→RLHF 的成熟管线同构。方向：上升。对我意味着：任何未来 Agent 微调项目都应先问"离线轨迹预训练版在哪"。</p>
+<h3 id="4episode-length-agent">趋势4：轨迹效率（episode length）将取代存活率/成功率成为 Agent 质量的核心代理指标</h3>
+<p>依据：SOLO 论文用步数缩减（-46%/-28%）作为环境理解的行为证据；此前 Screenshots or Tools（2608.03327）等评估工作也在推动效率维度。方向：上升。这与我方"验收看真实功能指标非代理指标"的纪律一致——步数是比奖励曲线更接地气的功能指标。</p>
+<h2 id="_6">五、关联分析</h2>
+<h3 id="51-openforgerl2607215572026-07-23">5.1 与 OpenForgeRL（2607.21557，2026-07-23 笔记）的关联</h3>
+<p>OpenForgeRL 走的是"harness-native 在线 RL"路线——Proxy 拦截 + K8s Orchestrator 建真环境端到端训练；SOLO 走"免环境离线轨迹"路线。两者是环境瓶颈的<strong>互补解</strong>而非竞争解：有环境基建时（OpenForgeRL 式）在线 RL 上限更高，无环境时 SOLO 提供零基建起步方案，且 SOLO 论文证明前者可用后者做初始化加速。对 Hermes：先有轨迹（现成），环境基建（沙箱编排）暂无——SOLO 路线是当前更可及的那条。</p>
+<h3 id="52-sinkflex2026-08-14">5.2 与 SinkFlex（2026-08-14 笔记）的关联</h3>
+<p>SinkFlex 解决长视野 Agent 在线 RL 的样本效率（高效探索/利用），SOLO 解决离线轨迹的零环境利用。两者共同指向：<strong>多步 rollout 是 Agent RL 的成本大头</strong>——SinkFlex 从"少走弯路"降成本，SOLO 从"不走 rollout"降成本。</p>
+<h3 id="53-cacherl2026-06-16">5.3 与 CacheRL（2026-06-16 笔记）的关联</h3>
+<p>CacheRL 用缓存+混合奖励训练多轮工具调用——同样是"降低 RL 交互成本"家族。三篇连读可见 2026 年 Agent RL 研究的主轴已从"更强算法"转向"更便宜的监督信号来源"。</p>
+<h3 id="54-hermes-error-case-library-experience-bank">5.4 与 Hermes error-case-library / experience-bank 的关联</h3>
+<p>Hermes 的错误案例库是人工策划的失败轨迹利用（记录→规则），SOLO 是模型级的失败轨迹利用（advantage conditioning → RL 信号）。前者立即可用，后者是可扩展版本。</p>
+<h2 id="_7">六、金句摘录</h2>
+<blockquote>
+<p>「SOLO does not require any additional synthetic data generation … avoids the need to carefully curate prompts and filtering pipelines」——数据无需合成、无需人肉清洗管线，这是对当下"合成数据工程"潮流的直接反命题。</p>
+<p>「learning to reason about environment dynamics helps agents generalize beyond their training data」——学动力学而非学动作，是一切 OOD 泛化差异的根源（BC 0% vs SOLO 66.8%）。</p>
+</blockquote>
+<h2 id="_8">七、行动启示与回访</h2>
+<p>我的结论：<strong>保留</strong>——判别式自监督任务设计与 advantage conditioning 两个核心机制，作为 Hermes 轨迹利用的方法论锚点；<strong>放弃</strong>——近期在 Hermes 上做完整 RL 训练（本地无算力、Colab T4 档位跑 9B 模型 RL 不现实）；<strong>改造</strong>——把替换检测降维为非训练用途的<strong>轨迹质量诊断工具</strong>：对 Hermes 自身 session 轨迹做动作替换扰动，看小模型能否识别"异常步骤"——识别率低的位置即轨迹中逻辑断裂处，可用于 error-case-library 的自动候选挖掘。</p>
+<ul>
+<li><strong>行动1</strong>：在笔记落盘同周，于 ~/.hermes/skills/productivity/daily-paper-reading/references/ 新增 solo-case-study.md 案例参考（含本笔记要点+Hermes 借鉴评估），使后续 cron 可复用 | 验收标准：skill_view 可列出该 reference</li>
+<li><strong>行动2</strong>：轨迹诊断工具作为 P3 观察——不立项目，待 OpenForgeRL/SOLO 路线在社区出现小模型（≤3B）开源复现后评估 Colab T4 试跑 | 触发条件：GitHub 出现 SOLO 复现仓库且支持 ≤3B 模型 | 验收标准：能在 Colab 免费 T4 上单次跑通 100 step 训练</li>
+<li><strong>回访日期</strong>：2027-01-05（两周后，检查 SOLO 代码开源情况与社区复现进展）</li>
+<li><strong>待验证假设/证伪条件</strong>：若 SOLO 官方或第三方复现显示替换检测增益在真实工具调用轨迹（非 Sokoban 类游戏域）上消失（Terminal-Bench 增益 +4.9 可能偏弱），则"判别式自监督适用于通用 Agent 轨迹"的判断被证伪，趋势2 判断降级。</li>
+</ul>
+<h2 id="_9">八、拓展应用推荐</h2>
+<ul>
+<li>场景A（量化交易）：A股历史分时决策序列可构造成 SOLO 式任务——替换某时刻的"买卖动作"，训练小模型识别被替换动作，作为策略一致性/异常交易模式诊断器</li>
+<li>场景B（机器人 RL）：DUCK 真机动作序列日志可做替换检测预训练素材——判别"该关节动作序列是否合理"，作为真机执行前的策略自查器</li>
+<li>场景C（skill 体系）：对 Hermes 执行轨迹做扰动注入（替换工具调用），用 glm-5.3-flash 做识别测试——识别失败处 = prompt/skill 设计中的因果模糊点，反哺 skill 修订</li>
+<li>场景D（文档审校）：段落级替换检测思路可移植做"逻辑断裂检测"——替换文档中的结论句，看模型能否发现与论据不匹配</li>
+</ul>
+<h2 id="_10">九、指南分析</h2>
+<ul>
+<li>方法论价值一：<strong>"旧方法 × 新数据结构"的创新模板</strong>——ELECTRA 的 RTD 是 2020 年的旧方法，搬到"动作/观测序列"这个新数据结构上就产生了顶级工作。可复用判据：找相邻领域中"因数据结构不同而未被尝试过的成熟方法"。</li>
+<li>方法论价值二：<strong>基线设计的三组对照</strong>——同数据（BC/BC+WM）、更强监督（蒸馏）、同算法不同任务（在线 RL DAPO），把"增益来自方法而非数据/算法差异"的归因链钉死。这是实验设计可直接抄的骨架。</li>
+<li>方法论价值三：<strong>用行为指标（episode 步数）佐证机制主张</strong>（"学到环境动力学"）——比刷 benchmark 分数更有说服力的证据链写法，值得在后续训练报告中借鉴。</li>
+<li>反例警示：Table 1 中 BC 在 ID 任务上（50.5%）高于 SOLO（40.5%）——如果作者只报 OOD 结果会显得回避短板；如实并报两组数字反而强化了"学动力学非模仿"的论证。诚实呈现 trade-off 是更强的修辞。</li>
+</ul>
+</body>
+</html>
