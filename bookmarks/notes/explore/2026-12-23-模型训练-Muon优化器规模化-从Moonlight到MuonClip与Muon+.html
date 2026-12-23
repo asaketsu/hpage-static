@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>模型训练-Muon优化器规模化-从Moonlight到MuonClip与Muon+</title>
+
+<meta property="og:title" content="模型训练-Muon优化器规模化-从Moonlight到MuonClip与Muon+" />
+<meta property="og:type" content="article" />
+<meta property="og:description" content="笔记 | tech-blue" />
+<meta property="og:image" content="https://hpage.top/covers/tech-blue.png" />
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+SC:wght@400..700&family=Noto+Serif+SC:wght@400..700&family=Space+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=DM+Sans:wght@400..700&family=Outfit:wght@400..700&family=Nunito:wght@400..700&family=Merriweather:wght@400..700&family=Playfair+Display:wght@400..700&family=Source+Sans+3:wght@400..700&family=Source+Serif+4:ital,wght@0,400..700;1,400..700&family=Fira+Code:wght@400..600&display=swap');
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Inter', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  line-height: 1.85;
+  font-weight: 450;
+  color: #1e293b;
+  background: #f0f4ff;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.75em;
+  font-weight: 700;
+  color: #1e1b4b;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0.6em;
+}
+
+/* ═══ 标题正式化（2026-08-19）：衬线字体+紧凑字距+适度收紧行高 ═══ */
+h1 {
+  font-family: 'Noto Serif SC', 'Source Serif 4', Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  font-size: 1.6em;
+}
+
+/* ═══ tag 行（2026-08-19）：原首行 #tag 被误解析为 h1，现降级为小号 chips ═══ */
+.tag-line {
+  font-size: 0.78em;
+  line-height: 2.1;
+  margin: 0 0 0.8em 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 10px;
+  background: #f1f0ff;
+  color: #7c3aed;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  font-size: 0.92em;
+  line-height: 1.7;
+  border: 1px solid #7c3aed30;
+}
+
+/* ═══ 生成日期徽标（2026-08-19）：tag 行下方 ═══ */
+.note-date {
+  font-size: 0.75em;
+  color: #1e293b88;
+  margin: -0.4em 0 1.2em 0;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.02em;
+}
+
+h2 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.35em;
+  font-weight: 600;
+  color: #1e1b4b;
+  margin-top: 1.8em;
+  margin-bottom: 0.5em;
+  border-bottom: 1px solid #e0e7ff;
+  padding-bottom: 6px;
+}
+
+h3 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.12em;
+  font-weight: 600;
+  color: #1e1b4bcc;
+  margin-top: 1.4em;
+}
+
+h4 {
+  font-size: 1em;
+  font-weight: 600;
+  color: #1e1b4baa;
+}
+
+a {
+  color: #6d28d9;
+  text-decoration: none;
+  border-bottom: 1px solid #6d28d930;
+  transition: border-color 0.2s;
+}
+
+a:hover {
+  border-bottom-color: #6d28d9;
+}
+
+code {
+  background: #f1f0ff;
+  color: #7c3aed;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+}
+
+pre {
+  background: #1e1b4b;
+  color: #e0e7ff;
+  border: none;
+  padding: 20px 24px;
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.6;
+  font-size: 0.88em;
+  margin: 1.2em 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+blockquote {
+  border-left: 4px solid #7c3aed;
+  margin: 1.2em 0;
+  padding: 12px 20px;
+  color: #1e293bcc;
+  background: #ede9fe;
+  border-radius: 0 6px 6px 0;
+}
+
+/* ═══ 首块引用=元信息块：字号0.75em对齐日期徽标，日期并入末行（2026-08-20）═══ */
+body > blockquote:first-of-type {
+  font-size: 0.75em;
+  font-style: normal;
+  line-height: 1.7;
+  padding: 8px 16px;
+  margin: 0.6em 0 1.2em 0;
+  opacity: 0.92;
+}
+body > blockquote:first-of-type p { margin: 0.15em 0; }
+body > blockquote:first-of-type .meta-date {
+  font-size: 1em;
+  color: #1e293b88;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  letter-spacing: 0.02em;
+  margin: 0.5em 0 0 0;
+}
+
+/* ═══ 有序列表：点缀色序号（Punk微排风）— 数字徽章替代默认数字 ═══ */
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: 2em;
+  margin-bottom: 0.4em;
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #7c3aed;
+  background: #7c3aed18;
+  border-radius: 999px;
+}
+
+/* ═══ checkbox 任务清单：方框可视化（配合 md2html_batch 的 [ ]→checkbox 转换） ═══ */
+input[type="checkbox"] {
+  accent-color: #7c3aed;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.45em;
+  flex-shrink: 0;
+}
+li:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  padding-left: 0;
+  margin-left: 0;
+}
+li:has(> input[type="checkbox"]) input {
+  margin-top: 0.42em;
+}
+
+/* ═══ 图片叙事：图片属于文章叙事的一部分，配呼吸空间 ═══ */
+img {
+  display: block;
+  margin: 1.5em auto;
+  max-width: 100%;
+  border-radius: 8px;
+}
+figure {
+  margin: 1.6em 0;
+}
+
+/* ═══ 代码块 macOS 窗口（Punk微排风）：主题色底 + 红黄绿三点 ═══ */
+pre {
+  position: relative;
+  padding-top: 30px;
+  border-radius: 10px;
+}
+pre::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: 20px 0 0 #febc2e, 40px 0 0 #28c840;
+}
+
+/* ═══ 删除线：失效内容标记（Punk微排） ═══ */
+del {
+  color: #1e293b88;
+  text-decoration-color: #7c3aedaa;
+}
+
+/* ═══ 列表悬挂缩进（修复长文本换行顶格）：适配移动端 + Punk微排序号风 ═══ */
+ul, ol {
+  padding-left: max(1em, min(1.5em, calc((100vw - 320px) * 0.05)));
+}
+li {
+  padding-right: 0.5em;
+  line-height: 1.65;
+}
+li > ul, li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0.3em;
+}
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0 !important;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: max(1.6em, calc((100vw - 320px) * 0.1));
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: clamp(0.7em, 2.5vw, 0.78em);
+  font-weight: 600;
+  color: #7c3aed;
+  background: #7c3aed18;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* ═══ table：样式化（2026-08-14 修复——曾误设 display:none 导致所有笔记表格隐形） ═══ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.4em 0;
+  font-size: 0.92em;
+  line-height: 1.55;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #e0e7ff;
+  border-radius: 6px;
+  font-feature-settings: 'tnum' 1, 'liga' 0;
+}
+th, td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid #e0e7ff;
+  display: table-cell;
+}
+th {
+  background: #ede9fe;
+  font-weight: 600;
+  color: #7c3aed;
+  border-bottom: 2px solid #7c3aed;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #ede9fe80; }
+
+img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 8px 0;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: #e0e7ff;
+  margin: 2.5em 0;
+}
+
+ul, ol {
+  padding-left: 1.6em;
+}
+
+li { margin-bottom: 4px; }
+
+strong { color: #1e1b4b; }
+
+
+
+/* 响应式 */
+@media (max-width: 640px) {
+  body { padding: 20px 16px; }
+  h1 { font-size: 1.45em; }
+  h2 { font-size: 1.2em; }
+  pre { padding: 14px 16px; font-size: 0.82em; }
+}
+
+/* 打印优化 */
+@media print {
+  body { background: white; color: black; max-width: 100%; }
+  pre { border: 1px solid #ddd; box-shadow: none; }
+  a { color: #333; border-bottom: none; }
+}
+</style>
+</head>
+<body><!--HPGATE--><script>(function(){
+"use strict";
+if(location.hostname!=="hpage.top"&&location.hostname!=="www.hpage.top")return;
+var S="25b2c244d2406b3ba7a2d9a885b29392",H="63ff3da78c281ed6a51bd4e525de71a2e46012464e9874ca013b3189cbf63730",I=600000,K="hpgate_v2",TTL=600000,bc=null;
+try{bc=new BroadcastChannel("hpgate_bc")}catch(e){}
+try{localStorage.removeItem(K)}catch(e){}
+function load(){try{var v=JSON.parse(sessionStorage.getItem(K)||"null");if(v&&v.h===H&&typeof v.t==="number"&&Date.now()-v.t<TTL)return v}catch(e){}return null}
+function save(t){try{sessionStorage.setItem(K,JSON.stringify({h:H,t:t}))}catch(e){}}
+function drop(){try{sessionStorage.removeItem(K)}catch(e){}}
+function relock(){drop();location.replace(location.pathname+"?_g="+Date.now())}
+function unlockedState(){
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if(d.q===1){var v=load();if(v){try{bc.postMessage({a:1,h:H,t:v.t})}catch(e){}}}};
+function chk(){
+var v=load();
+if(!v){relock();return}
+fetch(location.pathname+"?_g="+Date.now(),{cache:"no-store"})
+.then(function(r){return r.text()})
+.then(function(t){
+var m=t.match(/H="([0-9a-f]{64})"/);
+if(!m||m[1]!==H)relock();
+}).catch(function(){});
+}
+setInterval(chk,60000);
+window.__hpgateCheck=chk;
+}
+var ok=!!load();
+if(ok){unlockedState();return}
+var st=document.createElement("style");
+st.id="hpgate-style";
+st.textContent="body>*:not(#hpgate){display:none!important}body{overflow:hidden!important;background:#0d1020!important}";
+document.head.appendChild(st);
+var o=null,pw=null,err=null,go=null,pending=null;
+function showGate(){
+pending=null;
+o=document.createElement("div");
+o.id="hpgate";
+o.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 50% 40%,#1b2140 0%,#0d1020 60%,#090b16 100%);font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;";
+o.innerHTML='<div style="width:min(360px,86vw);padding:40px 36px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.5);text-align:center;">'
++'<div style="font-size:34px;margin-bottom:10px;">🔐</div>'
++'<div style="color:#e8eaf6;font-size:17px;font-weight:600;letter-spacing:.5px;margin-bottom:22px;">私有知识库 · 访问验证</div>'
++'<input id="hpgate-pw" type="password" autocomplete="off" placeholder="请输入访问密码" style="width:100%;box-sizing:border-box;padding:12px 14px;font-size:16px;color:#e8eaf6;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:10px;outline:none;" />'
++'<div id="hpgate-err" style="color:#ff8a8a;font-size:13px;height:18px;margin:8px 0 2px;"></div>'
++'<button id="hpgate-go" style="width:100%;padding:12px;font-size:15px;font-weight:600;color:#fff;background:linear-gradient(135deg,#5b6ee8,#7c4de8);border:none;border-radius:10px;cursor:pointer;">进入</button>'
++'</div>';
+(document.body||document.documentElement).appendChild(o);
+pw=o.querySelector("#hpgate-pw");err=o.querySelector("#hpgate-err");go=o.querySelector("#hpgate-go");
+go.addEventListener("click",unlock);
+pw.addEventListener("keydown",function(e){if(e.key==="Enter")unlock()});
+setTimeout(function(){try{pw.focus()}catch(e){}},50);
+}
+function pass(broadcast,adoptT){
+var t=adoptT||Date.now();
+save(t);
+if(broadcast&&bc){try{bc.postMessage({u:1,h:H,t:t})}catch(e){}}
+if(pending){try{clearTimeout(pending)}catch(e){}pending=null}
+if(st){st.remove()}
+if(o){o.remove()}
+unlockedState();
+}
+function unlock(){
+var v=pw.value;
+if(!v)return;
+err.textContent="";
+if(!(window.crypto&&crypto.subtle&&window.TextEncoder)){err.textContent="当前环境不支持安全验证，请用 HTTPS 访问";return}
+crypto.subtle.importKey("raw",new TextEncoder().encode(v),{name:"PBKDF2"},false,["deriveBits"]).then(function(k){
+return crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new TextEncoder().encode(S),iterations:I},k,256);
+}).then(function(d){
+var h=Array.prototype.map.call(new Uint8Array(d),function(b){return("0"+b.toString(16)).slice(-2)}).join("");
+if(h===H)pass(true);
+else{err.textContent="密码不正确，请重试";pw.value="";pw.focus()}
+}).catch(function(){err.textContent="验证失败，请重试"});
+}
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if((d.a===1||d.u===1)&&d.h===H&&typeof d.t==="number"&&Date.now()-d.t<TTL)pass(false,d.t)};
+if(bc){try{bc.postMessage({q:1})}catch(e){}}
+if(bc){pending=setTimeout(showGate,300)}else{showGate()}
+})();
+</script><!--/HPGATE-->
+<h1 id="muon-moonlight-muonclip-muon">模型训练 — Muon 优化器规模化：从 Moonlight 到 MuonClip 与 Muon+</h1>
+<blockquote>
+<p>探索日期 2026-12-23 | 兴趣等级 L3（固定核心词·模型训练） | 来源 8 篇（arXiv 2502.16982 / 2507.20534 / 2602.21545 + 知乎综述 + Kimi 官方文档） | 前序笔记: <code>explore/2026-12-14-模型训练-OPD对比信号设计-弱教师悖论与规则约束蒸馏.md</code>、<code>explore/2026-12-16-Agent训练新范式-长程Agent蒸馏-学生种子与事后证据回放.md</code></p>
+
+<p class="meta-date">生成日期 2026-12-23</p></blockquote>
+<h2 id="_1">摘要</h2>
+<p>优化器层面正在发生从「逐元素自适应（AdamW）」到「矩阵结构感知（谱正交化）」的范式转变。Muon（MomentUm Orthogonalized by Newton-Schulz）经月之暗面 Moonlight（arXiv 2502.16982）验证可规模化到 16B MoE：<strong>compute-optimal 设置下达到 AdamW 同等性能只需约 52% 训练 FLOPs（≈2× 计算效率）</strong>，且无需额外调参。Kimi K2（1T 总参/32B 激活，arXiv 2507.20534）用 MuonClip（Muon + QK-Clip）完成 <strong>15.5T token 全程零 loss spike</strong> 预训练，解决了 Muon 特有的注意力 logits 爆炸问题。UCSB 的 Muon+（arXiv 2602.21545）证明：在正交化后再加一步 L2 归一化，即可在 60M–1.3B 全规模超越 Muon 与 AdamW——复杂改进（NorMuon/Mano 的二阶矩自适应）的增益可能只源于归一化这一简单操作。</p>
+<h2 id="_2">关键发现</h2>
+<h3 id="1-muon">1. Muon 核心机制：丢弃「力度」，保留「方向」</h3>
+<p>对动量矩阵做 Newton-Schulz 迭代近似 SVD 正交化，使更新矩阵奇异值全部为 1：</p>
+<pre><code class="language-python"># Muon 更新流程（矩阵参数）
+M_t = μ·M_{t-1} + (1-μ)·G_t        # 动量
+O_t = NewtonSchulz(M_t)             # 谱正交化 → 所有奇异值=1
+W_t = W_t - η·(m/n)·O_t             # 尺度因子 √(max(m,n)) 平衡
+# 非矩阵参数（embedding/头）仍走 AdamW —— 混合优化器
+</code></pre>
+<p>直觉对照（知乎综述）：Adam 记「每个坐标的坡度账本」，逐坐标自适应但忽略跨坐标几何；<strong>Muon 丢弃梯度的拉伸力度、只提取旋转方向，以标准化均衡步幅前进</strong>——直接对症梯度秩崩塌（rank collapse，更新集中在少数主方向）。</p>
+<h3 id="2-moonlight">2. Moonlight：规模化的两把钥匙</h3>
+<p>小模型上优秀的 Muon 曾长期无法扩展。Moonshot 找到两个关键修复：</p>
+<ul>
+<li><strong>权重衰减（weight decay）</strong>：可扩展性的决定因素——不给参数「刹车」，正交化更新会持续推大参数范数导致不稳定；</li>
+<li><strong>更新 RMS 一致性</strong>：矩阵参数用 <code>√(max(m,n))</code> 尺度因子，与非矩阵参数的 AdamW 更新 RMS 对齐，消除形状相关的隐式学习率漂移。</li>
+</ul>
+<p>实测：3B/16B MoE、5.7T tokens 训出的 Moonlight 推进性能-FLOPs 帕累托前沿；scaling law 实验里 Muon 以约 <strong>52% FLOPs</strong> 达到 AdamW 同等 loss。分布式实现为 ZeRO-1 风格（内存优化+低通信），DeepSpeed/PyTorch 已原生支持。</p>
+<h3 id="3-muonclipmuon-qk-clip">3. MuonClip：Muon 的阿喀琉斯之踵与 QK-Clip 修法</h3>
+<p>Muon 加速带来副作用——<strong>注意力 logits 随训练膨胀</strong>（正交化更新步长均衡但持续，MLA 架构下 logit 软裁剪/QK-Norm 均不够用）。Kimi K2 的解法：</p>
+<ul>
+<li><strong>QK-Clip ≠ 梯度裁剪</strong>：梯度裁剪限制单步梯度范数；QK-Clip 监控注意力 logits 本身，某头 max logit 超过 τ=100 时，<strong>仅对该头的 Q/K 投影权重逐头缩放</strong>，从源头抑制 logits 增长，对训练干预最小化；</li>
+<li>效果：1T 参数 / 15.5T tokens（4k 上下文起步，WSD 调度，67M-token batch，退火后 YaRN 扩到 128k）<strong>全程零 loss spike</strong>——这是 AdamW 训练里需要反复人工救火的问题。</li>
+</ul>
+<h3 id="4-muon">4. Muon+：一步归一化的「极简主义」胜利</h3>
+<p>UCSB 的消融发现 NorMuon/Mano 等复杂变体的增益<strong>几乎全部来自其中的归一化操作</strong>，去掉二阶矩估计性能几乎无损。Muon+ 只加一步：</p>
+<pre><code>正交化后 → 行/列 L2 归一化（Col-Row 组合最优）
+→ 奇异值=1 + 每行/列 L2 范数受约束 = 双重结构正则化
+→ 更新步长在层内结构均衡
+</code></pre>
+<p>实测：60M–1.3B GPT/LLaMA 全规模超越 Muon 与 AdamW；T2P=200 的过度训练场景差距不缩小；<strong>显著拓宽最优学习率搜索区间</strong>（大学习率下性能衰减远小于 Muon）。局限：实验 ≤1.3B，70B+ 数值稳定性待验证。</p>
+<h3 id="5-20252026">5. 变体谱系与生态（2025→2026）</h3>
+<ul>
+<li><strong>NorMuon</strong>（arXiv 2510.05491）：神经元自适应缩放，FSDP2 分布式实现；</li>
+<li><strong>MONA</strong>（2605.26842）：Muon + Nesterov 加速；<strong>Muon^p</strong>（2606.13867）：分数次谱幂；</li>
+<li><strong>8-bit 量化 Muon</strong> 可匹配全精度性能 → 显存门槛可再降；</li>
+<li>与 muP 参数化、MLA、MoE 结合呈<strong>乘性增益</strong>（K2 即 MLA+MoE+MuonClip 三合一）；</li>
+<li>MuonAll：把非二维参数转成二维矩阵后全参数上 Muon，微调场景与 AdamW 相当。</li>
+</ul>
+<h2 id="_3">与现有工作的关联</h2>
+<ul>
+<li><strong>与 12-14 OPD/12-16 长程蒸馏笔记</strong>：本篇补齐「训练 stack 的底座层」——此前两篇聚焦信号层（蒸馏对比信号/RL 信号），Muon 系列证明底座优化器换掉后同等 FLOPs 性能前移，信号层研究的 compute 预算可减半。</li>
+<li><strong>对 AutoDL 机器人 RL 训练（duck/asa）</strong>：rsl_rl/IsaacGine 内核仍走 Adam/AdamW；Muon+ 在 ≤1.3B 规模的稳定性优势 + 拓宽学习率区间，与真机 RL「调参敏感、救火成本高」痛点对齐——但策略网络小（MLP/GRU，多为非二维参数），Muon 收益矩阵参数有限，<strong>优先级 P2 观察</strong>，不盲目迁移。</li>
+<li><strong>对 LanGPT/LoGPT 端侧链</strong>：Moonlight/K2 开源 checkpoint（含中间 ckpt）可做 Muon 训练模型的端侧推理对照组；8-bit Muon 若进入训练侧，QAT 笔记（12-13 QUASAR）的量化路线可前移到训练期。</li>
+<li><strong>对 Skill 改进建议</strong>：</li>
+<li>P1: <code>llm-inference-optimization</code> 或 <code>pytorch-fsdp</code> skill 补「优化器选型」段：预训练/大规模微调默认评估 Muon（52% FLOPs），QK-Clip 必配 MLA；小模型微调 AdamW 仍是安全默认。</li>
+<li>P2: <code>quant-ml-pipeline</code> 的金融模型训练若上 Transformer，可试 Muon+ 拓宽学习率区间降低调参成本。</li>
+</ul>
+<h2 id="actionable-insights">Actionable Insights</h2>
+<ol>
+<li><strong>选型铁律</strong>：≥1B 预训练/继续预训练 → Muon（+权重衰减+RMS 尺度对齐）；用 MLA 架构 → 必配 QK-Clip（τ≈100 逐头缩放）；不确定超参 → Muon+ 一步归一化版本最抗调参失误。</li>
+<li><strong>别堆复杂度</strong>：NorMuon/Mano 类复杂改进先做归一化消融——增益可能只来自那一步简单操作（Muon+ 实证）。这条「先剥简单成分再评估复杂方案」方法论可复用到任何训练配方消融。</li>
+<li><strong>稳定性监控点差异</strong>：AdamW 训练盯 loss spike 救火；Muon 训练盯<strong>注意力 logits 峰值</strong>——logits 膨胀先于 loss spike 出现，可提前介入。</li>
+</ol>
+<h2 id="_4">关键风险与盲点</h2>
+<ul>
+<li>Moonlight 的 2× 效率结论基于 scaling law 拟合，K2 报告是厂商自证（无第三方复现 15.5T 零 spike）——<strong>来源级别：厂商技术报告</strong>，决策时按「方向可信、数字保守」处理；</li>
+<li>Muon+ 仅 ≤1.3B 验证；Muon 对学习率仍敏感（MuonMax 类鲁棒版本在研）；</li>
+<li>非矩阵参数（embedding/LM head/router）仍需 AdamW，混合优化器的显存/状态管理复杂度常被低估。</li>
+</ul>
+<h2 id="_5">一页速查</h2>
+<blockquote>
+<p><strong>Muon = 动量矩阵谱正交化（Newton-Schulz 近似 SVD，奇异值全 1）</strong>。规模化三件套：权重衰减 + √(max(m,n)) RMS 尺度 + ZeRO-1 分布式 → Moonlight 实证 52% FLOPs 达 AdamW 同性能。MLA 架构必配 QK-Clip（logit&gt;100 逐头缩放 Q/K 权重）→ K2 15.5T 零 spike。嫌调参难 → Muon+（正交化后加行列 L2 归一化，一步超越全家）。监控点：注意力 logits 峰值，非 loss。</p>
+</blockquote>
+<h2 id="_6">待深入</h2>
+<ul>
+<li>Newton-Schulz 迭代的五系数选择（betta/gamma 折中收敛速度与近似误差）对 GPU 利用率的影响——与「GPU 三件套」盯训指标直接相关；</li>
+<li>Muon 在 RL fine-tuning（GRPO 类）中的实证：策略网络全 MLP 时是否退化为 AdamW 等价；</li>
+<li>Muon^p 分数谱幂的几何解释（p→0 与 p→1 的插值谱系）。</li>
+</ul>
+<h2 id="_7">来源列表</h2>
+<ol>
+<li>Moonshot AI, <em>Muon is Scalable for LLM Training</em>, arXiv:2502.16982（+ Moonlight 官方 changelog platform.kimi.com/docs/changelog/moonlight.md）</li>
+<li>Moonshot AI, <em>Kimi K2: Open Agentic Intelligence</em>, arXiv:2507.20534 §2.1 MuonClip</li>
+<li>UCSB, <em>Muon+: Towards Better Muon via One Additional Normalization Step</em>, arXiv:2602.21545（wispaper.ai 中文解读）</li>
+<li>知乎综述《大模型优化器 Muon：从矩阵正交化到规模化训练》（2026-12，含变体谱系 10 篇引文）</li>
+<li>百度云/火山引擎 Kimi K2 技术报告要点解读（QK-Clip vs 梯度裁剪机制辨析）</li>
+</ol>
+</body>
+</html>
