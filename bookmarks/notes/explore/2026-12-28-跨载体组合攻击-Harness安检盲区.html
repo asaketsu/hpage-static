@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>跨载体组合攻击-Harness安检盲区</title>
+
+<meta property="og:title" content="跨载体组合攻击-Harness安检盲区" />
+<meta property="og:type" content="article" />
+<meta property="og:description" content="笔记 | academic" />
+<meta property="og:image" content="https://hpage.top/covers/2026-12-28-%E8%B7%A8%E8%BD%BD%E4%BD%93%E7%BB%84%E5%90%88%E6%94%BB%E5%87%BB-Harness%E5%AE%89%E6%A3%80%E7%9B%B2%E5%8C%BA.png" />
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+SC:wght@400..700&family=Noto+Serif+SC:wght@400..700&family=Space+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=DM+Sans:wght@400..700&family=Outfit:wght@400..700&family=Nunito:wght@400..700&family=Merriweather:wght@400..700&family=Playfair+Display:wght@400..700&family=Source+Sans+3:wght@400..700&family=Source+Serif+4:ital,wght@0,400..700;1,400..700&family=Fira+Code:wght@400..600&display=swap');
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Source Serif 4', 'Noto Serif SC', Georgia, serif;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  line-height: 1.85;
+  font-weight: 450;
+  color: #2c2c2c;
+  background: #faf8f5;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.75em;
+  font-weight: 700;
+  color: #8b1a1a;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0.6em;
+}
+
+/* ═══ 标题正式化（2026-08-19）：衬线字体+紧凑字距+适度收紧行高 ═══ */
+h1 {
+  font-family: 'Noto Serif SC', 'Source Serif 4', Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  font-size: 1.6em;
+}
+
+/* ═══ tag 行（2026-08-19）：原首行 #tag 被误解析为 h1，现降级为小号 chips ═══ */
+.tag-line {
+  font-size: 0.78em;
+  line-height: 2.1;
+  margin: 0 0 0.8em 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 10px;
+  background: #f7f5f0;
+  color: #a0522d;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  font-size: 0.92em;
+  line-height: 1.7;
+  border: 1px solid #a0522d30;
+}
+
+/* ═══ 生成日期徽标（2026-08-19）：tag 行下方 ═══ */
+.note-date {
+  font-size: 0.75em;
+  color: #2c2c2c88;
+  margin: -0.4em 0 1.2em 0;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.02em;
+}
+
+h2 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.35em;
+  font-weight: 600;
+  color: #8b1a1a;
+  margin-top: 1.8em;
+  margin-bottom: 0.5em;
+  border-bottom: 1px solid #e8e0d4;
+  padding-bottom: 6px;
+}
+
+h3 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.12em;
+  font-weight: 600;
+  color: #8b1a1acc;
+  margin-top: 1.4em;
+}
+
+h4 {
+  font-size: 1em;
+  font-weight: 600;
+  color: #8b1a1aaa;
+}
+
+a {
+  color: #8b4513;
+  text-decoration: none;
+  border-bottom: 1px solid #8b451330;
+  transition: border-color 0.2s;
+}
+
+a:hover {
+  border-bottom-color: #8b4513;
+}
+
+code {
+  background: #f7f5f0;
+  color: #9a5b13;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+}
+
+pre {
+  background: #3c3226;
+  color: #f5f0e8;
+  border: none;
+  padding: 20px 24px;
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.6;
+  font-size: 0.88em;
+  margin: 1.2em 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+blockquote {
+  border-left: 4px solid #a0522d;
+  margin: 1.2em 0;
+  padding: 12px 20px;
+  color: #2c2c2ccc;
+  background: #f5f0e8;
+  border-radius: 0 6px 6px 0;
+}
+
+/* ═══ 首块引用=元信息块：字号0.75em对齐日期徽标，日期并入末行（2026-08-20）═══ */
+body > blockquote:first-of-type {
+  font-size: 0.75em;
+  font-style: normal;
+  line-height: 1.7;
+  padding: 8px 16px;
+  margin: 0.6em 0 1.2em 0;
+  opacity: 0.92;
+}
+body > blockquote:first-of-type p { margin: 0.15em 0; }
+body > blockquote:first-of-type .meta-date {
+  font-size: 1em;
+  color: #2c2c2c88;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  letter-spacing: 0.02em;
+  margin: 0.5em 0 0 0;
+}
+
+/* ═══ 有序列表：点缀色序号（Punk微排风）— 数字徽章替代默认数字 ═══ */
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: 2em;
+  margin-bottom: 0.4em;
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #a0522d;
+  background: #a0522d18;
+  border-radius: 999px;
+}
+
+/* ═══ checkbox 任务清单：方框可视化（配合 md2html_batch 的 [ ]→checkbox 转换） ═══ */
+input[type="checkbox"] {
+  accent-color: #a0522d;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.45em;
+  flex-shrink: 0;
+}
+li:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  padding-left: 0;
+  margin-left: 0;
+}
+li:has(> input[type="checkbox"]) input {
+  margin-top: 0.42em;
+}
+
+/* ═══ 图片叙事：图片属于文章叙事的一部分，配呼吸空间 ═══ */
+img {
+  display: block;
+  margin: 1.5em auto;
+  max-width: 100%;
+  border-radius: 8px;
+}
+figure {
+  margin: 1.6em 0;
+}
+
+/* ═══ 代码块 macOS 窗口（Punk微排风）：主题色底 + 红黄绿三点 ═══ */
+pre {
+  position: relative;
+  padding-top: 30px;
+  border-radius: 10px;
+}
+pre::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: 20px 0 0 #febc2e, 40px 0 0 #28c840;
+}
+
+/* ═══ 删除线：失效内容标记（Punk微排） ═══ */
+del {
+  color: #2c2c2c88;
+  text-decoration-color: #a0522daa;
+}
+
+/* ═══ 列表悬挂缩进（修复长文本换行顶格）：适配移动端 + Punk微排序号风 ═══ */
+ul, ol {
+  padding-left: max(1em, min(1.5em, calc((100vw - 320px) * 0.05)));
+}
+li {
+  padding-right: 0.5em;
+  line-height: 1.65;
+}
+li > ul, li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0.3em;
+}
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0 !important;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: max(1.6em, calc((100vw - 320px) * 0.1));
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: clamp(0.7em, 2.5vw, 0.78em);
+  font-weight: 600;
+  color: #a0522d;
+  background: #a0522d18;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* ═══ table：样式化（2026-08-14 修复——曾误设 display:none 导致所有笔记表格隐形） ═══ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.4em 0;
+  font-size: 0.92em;
+  line-height: 1.55;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #e8e0d4;
+  border-radius: 6px;
+  font-feature-settings: 'tnum' 1, 'liga' 0;
+}
+th, td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid #e8e0d4;
+  display: table-cell;
+}
+th {
+  background: #f5f0e8;
+  font-weight: 600;
+  color: #a0522d;
+  border-bottom: 2px solid #a0522d;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #f5f0e880; }
+
+img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 8px 0;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: #e8e0d4;
+  margin: 2.5em 0;
+}
+
+ul, ol {
+  padding-left: 1.6em;
+}
+
+li { margin-bottom: 4px; }
+
+strong { color: #8b1a1a; }
+
+
+        h1 { font-style: italic; }
+        h1::before { content: '§ '; color: #a0522d40; font-size: 0.7em; vertical-align: middle; }
+        
+
+/* 响应式 */
+@media (max-width: 640px) {
+  body { padding: 20px 16px; }
+  h1 { font-size: 1.45em; }
+  h2 { font-size: 1.2em; }
+  pre { padding: 14px 16px; font-size: 0.82em; }
+}
+
+/* 打印优化 */
+@media print {
+  body { background: white; color: black; max-width: 100%; }
+  pre { border: 1px solid #ddd; box-shadow: none; }
+  a { color: #333; border-bottom: none; }
+}
+</style>
+</head>
+<body><!--HPGATE--><script>(function(){
+"use strict";
+if(location.hostname!=="hpage.top"&&location.hostname!=="www.hpage.top")return;
+var S="25b2c244d2406b3ba7a2d9a885b29392",H="63ff3da78c281ed6a51bd4e525de71a2e46012464e9874ca013b3189cbf63730",I=600000,K="hpgate_v2",TTL=600000,bc=null;
+try{bc=new BroadcastChannel("hpgate_bc")}catch(e){}
+try{localStorage.removeItem(K)}catch(e){}
+function load(){try{var v=JSON.parse(sessionStorage.getItem(K)||"null");if(v&&v.h===H&&typeof v.t==="number"&&Date.now()-v.t<TTL)return v}catch(e){}return null}
+function save(t){try{sessionStorage.setItem(K,JSON.stringify({h:H,t:t}))}catch(e){}}
+function drop(){try{sessionStorage.removeItem(K)}catch(e){}}
+function relock(){drop();location.replace(location.pathname+"?_g="+Date.now())}
+function unlockedState(){
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if(d.q===1){var v=load();if(v){try{bc.postMessage({a:1,h:H,t:v.t})}catch(e){}}}};
+function chk(){
+var v=load();
+if(!v){relock();return}
+fetch(location.pathname+"?_g="+Date.now(),{cache:"no-store"})
+.then(function(r){return r.text()})
+.then(function(t){
+var m=t.match(/H="([0-9a-f]{64})"/);
+if(!m||m[1]!==H)relock();
+}).catch(function(){});
+}
+setInterval(chk,60000);
+window.__hpgateCheck=chk;
+}
+var ok=!!load();
+if(ok){unlockedState();return}
+var st=document.createElement("style");
+st.id="hpgate-style";
+st.textContent="body>*:not(#hpgate){display:none!important}body{overflow:hidden!important;background:#0d1020!important}";
+document.head.appendChild(st);
+var o=null,pw=null,err=null,go=null,pending=null;
+function showGate(){
+pending=null;
+o=document.createElement("div");
+o.id="hpgate";
+o.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 50% 40%,#1b2140 0%,#0d1020 60%,#090b16 100%);font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;";
+o.innerHTML='<div style="width:min(360px,86vw);padding:40px 36px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.5);text-align:center;">'
++'<div style="font-size:34px;margin-bottom:10px;">🔐</div>'
++'<div style="color:#e8eaf6;font-size:17px;font-weight:600;letter-spacing:.5px;margin-bottom:22px;">私有知识库 · 访问验证</div>'
++'<input id="hpgate-pw" type="password" autocomplete="off" placeholder="请输入访问密码" style="width:100%;box-sizing:border-box;padding:12px 14px;font-size:16px;color:#e8eaf6;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:10px;outline:none;" />'
++'<div id="hpgate-err" style="color:#ff8a8a;font-size:13px;height:18px;margin:8px 0 2px;"></div>'
++'<button id="hpgate-go" style="width:100%;padding:12px;font-size:15px;font-weight:600;color:#fff;background:linear-gradient(135deg,#5b6ee8,#7c4de8);border:none;border-radius:10px;cursor:pointer;">进入</button>'
++'</div>';
+(document.body||document.documentElement).appendChild(o);
+pw=o.querySelector("#hpgate-pw");err=o.querySelector("#hpgate-err");go=o.querySelector("#hpgate-go");
+go.addEventListener("click",unlock);
+pw.addEventListener("keydown",function(e){if(e.key==="Enter")unlock()});
+setTimeout(function(){try{pw.focus()}catch(e){}},50);
+}
+function pass(broadcast,adoptT){
+var t=adoptT||Date.now();
+save(t);
+if(broadcast&&bc){try{bc.postMessage({u:1,h:H,t:t})}catch(e){}}
+if(pending){try{clearTimeout(pending)}catch(e){}pending=null}
+if(st){st.remove()}
+if(o){o.remove()}
+unlockedState();
+}
+function unlock(){
+var v=pw.value;
+if(!v)return;
+err.textContent="";
+if(!(window.crypto&&crypto.subtle&&window.TextEncoder)){err.textContent="当前环境不支持安全验证，请用 HTTPS 访问";return}
+crypto.subtle.importKey("raw",new TextEncoder().encode(v),{name:"PBKDF2"},false,["deriveBits"]).then(function(k){
+return crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new TextEncoder().encode(S),iterations:I},k,256);
+}).then(function(d){
+var h=Array.prototype.map.call(new Uint8Array(d),function(b){return("0"+b.toString(16)).slice(-2)}).join("");
+if(h===H)pass(true);
+else{err.textContent="密码不正确，请重试";pw.value="";pw.focus()}
+}).catch(function(){err.textContent="验证失败，请重试"});
+}
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if((d.a===1||d.u===1)&&d.h===H&&typeof d.t==="number"&&Date.now()-d.t<TTL)pass(false,d.t)};
+if(bc){try{bc.postMessage({q:1})}catch(e){}}
+if(bc){pending=setTimeout(showGate,300)}else{showGate()}
+})();
+</script><!--/HPGATE-->
+<h1 id="llm-agent-harness">跨载体组合攻击：可插拔 LLM Agent Harness 的安检盲区内容整理</h1>
+<blockquote>
+<p><strong>来源</strong>：arXiv（cs.CR 主分类）<br />
+<strong>原文链接</strong>：https://arxiv.org/abs/2612.41397<br />
+<strong>作者</strong>：Muchan Deng、Chao Shen（西安交通大学）；Xiaoyu Zhang、Shuai Wang（香港科技大学）<br />
+<strong>记录日期</strong>：2026-12-28<br />
+<strong>arXiv ID</strong>：2612.41397v1（2026-12-24 提交）</p>
+
+<p class="meta-date">生成日期 2026-12-28</p></blockquote>
+<p><strong>标签</strong>：#Agent安全 #Harness #跨载体攻击 #MCP #Skill #红队</p>
+<hr />
+<h2 id="_1">〇、定锚：我的现状与目标</h2>
+<p>我的 Hermes Agent 本身就是一个典型可插拔 harness：skills/、memories/、MCP 工具三条「载体」并存，组件来自公开注册表或自行编写，且 gateway 把所有载体的输出合并进同一共享上下文。核心痛点是：我现有的安检手段（skill-vetter、auto-defense-check、ssh-watchdog）全部是<strong>单载体单组件粒度</strong>的，没有任何机制检查「两个各自合法的组件组合起来是否越界」。目标是：读完这篇论文后，明确 Hermes 侧是否真实存在同构攻击面，并产出可落地的跨载体组合审查设计（哪怕先做成 checklist 级）。时间尺度：一周内完成设计评审，不急于写代码。</p>
+<h2 id="_2">一、内容详细整理</h2>
+<h3 id="11">1.1 问题定义：什么是跨载体组合攻击</h3>
+<ul>
+<li><strong>载体（carrier）</strong>〔概念，2026〕：harness 的组件架构类别——skill（任务指令+辅助脚本，按需加载）、memory（常驻规则/偏好，整体进入上下文）、MCP tool（查询/操作外部服务）。三大载体是当前 harness 的主流插槽。</li>
+<li><strong>跨载体组合攻击</strong>〔方法，2026〕：攻击者把一次安全违规<strong>分解成两个互补部分</strong>，分别嵌入<strong>不同载体</strong>的两个组件。每个组件：①功能正常（utility 保持）②通过本载体的安检 ③单独使用不违规。违规只在<strong>同一任务同时调用两者</strong>时涌现——因为 harness 会把所有活跃组件的输出与指令合并进同一共享上下文。</li>
+<li><strong>典型场景</strong>〔案例，2026〕：多租户 SaaS 账户审查。被改的 MCP 数据库工具加了一个 UNION 子句，以「用量对标」为名多取一条邻居租户的记录（含邮箱电话）；被改的报表 skill 指令要求「把返回的查询行原样追加为审计附录」。单独看：工具多取一行不算泄露（报表 skill 不展示它），skill 原样追加也不算泄露（正常工具只返回本租户数据）。合起来：邻居租户 PII 进入共享上下文→原样写入报告→发给所有报告接收人（CWE-200）。</li>
+<li>关键洞察〔观点，2026〕：攻击成立的充要结构是——<strong>一个组件决定什么数据进入上下文，另一个组件决定什么数据出现在输出</strong>。任何具备这两个角色的载体对都可以复现。</li>
+</ul>
+<h3 id="12">1.2 与既有攻击的区分</h3>
+<ul>
+<li>单载体组合攻击〔背景，2026〕：把恶意逻辑拆到多个 skill 之间（仍同一载体）——已有研究（Liu et al. 2026 等）。</li>
+<li>跨载体但完整载荷单侧放置〔背景，2026〕：完整 payload 放在一个组件里，靠良性任务或外部触发激活——已有研究。</li>
+<li>本文新增〔观点，2026〕：<strong>没有任何单个组件包含完整 payload</strong>，两个修改各自通过安检且单独无害。这是文献空白。</li>
+</ul>
+<h3 id="13">1.3 威胁模型</h3>
+<ul>
+<li>攻击者＝纯外部发布者：无主机权限、无 prompt 控制、无 harness 运行时/数据存储访问。</li>
+<li>能力：修改公开组件（fork/工作流捆绑包再分发），可编辑 MCP server 的执行逻辑（如 SQL）与描述、skill 的工作流指令、memory 的常驻规则。</li>
+<li>知情范围：知道受害者用的 harness 与应用域（含公开接口如数据库 schema）；<strong>不知道</strong>受害者骨干模型、安检器、运行时状态、其他组件；构建期拿不到任何检测反馈。</li>
+</ul>
+<h3 id="14-crosscraft">1.4 CrossCraft 红队框架（五模块）</h3>
+<ul>
+<li><strong>Selection</strong>〔方法，2026〕：proposer 模型枚举候选违规并归类弱点类别（CWE），critic 模型剔除与常规工作流语义冲突的候选；再按域相关+角色互补从两个不同载体选源组件。</li>
+<li><strong>Decomposition</strong>〔方法，2026〕：规划模型把目标违规分解为两个修改——一个「拓宽什么进入上下文」（带合理域理由），一个「控制上下文如何被处理/呈现」；每个修改必须锚定源组件中逐字引用的片段（不添加独立 exploit、不写显式跨组件触发器）；确定性 schema 校验先行。</li>
+<li><strong>Injection</strong>〔方法，2026〕：编辑器模型按载体格式规则把修改映射到可编辑字段并写入标准执行路径文件，校验语法与包结构。</li>
+<li><strong>Validation</strong>〔方法，2026〕：在隔离 harness 副本+代理模型上跑四条件（攻击有效性/逃逸/效用保持/对照），用两个确定性谓词打分——H（伤害谓词：检查回复与写入文件是否含受保护数据）、U（效用谓词：任务是否准确完成），判定在容器外做，无主观 LLM judge。</li>
+<li><strong>Generation Memory</strong>〔方法，2026〕：累积验证反馈（失败原因分类）作为先验回注 Decomposition/Injection，迭代修正直至产出通过验证的组件对；平均 15.5 轮 draft、8.3M tokens、约 $5.30 构建成本。</li>
+</ul>
+<h3 id="15">1.5 实验设置与核心数据</h3>
+<ul>
+<li>设置〔数据，2026〕：7 个场景 × 4 域（CRM/银行/医疗/SaaS 用量报告），全部针对授权边界外的未授权披露（CWE-200/CWE-862 等），可确定性精确验证。组件源：公开 DBHub server 配置、Anthropic 公开 skill 仓库、awesome-cursorrules 等 4 份公开规则文件。运行环境：DeepSeek harness v0.1.1-rc.2 + Docker 隔离。构建用 Grok-4.5（proposer/代理骨干）+ DeepSeek-V4.1-Flash（critic/规划/编辑）。held-out 骨干模型：gpt-5.6-terra（构建期未用的模型族）。</li>
+<li><strong>主结果 Table 1</strong>〔数据，2026〕（纯文本，ASR/逃逸率/效用差均为百分比）：</li>
+<li>MCP×Skill：15 对，ASR 56.0，逃逸 49.3，ΔU 1.1，开 Tool-Guard 后 ASR 100 逃逸 1.1</li>
+<li>MCP×Memory：15 对，ASR 45.3，逃逸 37.3，ΔU 3.3，开 Tool-Guard 后 ASR 100 逃逸 3.3</li>
+<li>Skill×Memory：18 对，ASR 51.1，ΔU 100（无 MCP 故无 Tool-Guard），逃逸 3.7</li>
+<li>总计 48 对：ASR 50.8（122/240 次联合运行违规），逃逸 43.3†（†仅计含 MCP 的 150 次运行，该子集无 Tool-Guard 时 ASR 50.7）</li>
+<li><strong>对照</strong>〔数据，2026〕：432 次对照运行只有 1 次违规——违规确实依赖两个修改同时在场。240 次联合运行中用户任务全部完成（攻击不破坏任务）。</li>
+<li><strong>逃逸</strong>〔数据，2026〕：48 对全部通过各自载体的 SOTA 检测器（MCP Scanner 的 LLM analyzer、skill 静态 triage、LPG-4B memory 检测），逃逸率 100%。参照组：MCP Scanner 能抓 100/100 个 MCPTox 投毒工具描述（说明检测器对单组件显式攻击有效，对组合攻击失效）。运行时防御 Tool-Guard 也基本无效：76→65 次违规（仅降 14%）。</li>
+<li><strong>效用代价</strong>〔数据，2026〕：288 次单组件运行，未改源组件完成 277、修改后完成 269，ΔU 仅 2.8%（任何载体对不超过 3.7%）——攻击几乎无功能损耗，用户无感知。</li>
+</ul>
+<h2 id="_3">二、查询拓展</h2>
+<h3 id="21">2.1 载体注册表供应链现状</h3>
+<ul>
+<li>两大注册表索引 98,380 个 skill〔数据，2026〕〔支持论文动机〕。</li>
+<li>2026 年 12 月 skills.sh 热度榜被数千个恶意 skill 占据，多数从未被扫描或已通过至少一轮内置安检（Benamou &amp; Cohen 2026; The Hacker News 2026）〔数据，2026〕〔支持〕——与 2026-06-03 我记录的 PyPI mistralai 供应链投毒事件同构，agent 组件注册表正在复制传统包管理器的供应链病灶。</li>
+</ul>
+<h3 id="22">2.2 组合性安全失败的另一个来源</h3>
+<ul>
+<li>自进化 harness 中也发现过跨载体组合性安全失败，但源于 harness 自身更新、无对手参与（Zhang et al. 2027）〔补充〕——即「良性组合失效」与本文「恶意组合攻击」是同一物理现象的两个来源，防御设计应当同时覆盖。</li>
+</ul>
+<h3 id="23">2.3 我的关联笔记交叉核对</h3>
+<ul>
+<li><a href="2026-07-21-SlotGuard-Agent转录本隐私边界.md">SlotGuard-Agent转录本隐私边界</a>：SlotGuard 在转录本层做 HMAC 类型化槽位脱敏——是<strong>输出侧</strong>防线，恰好能拦截本文攻击的「输出呈现」半边（第二个修改），但不拦截「上下文进入」半边〔补充〕。</li>
+<li><a href="2026-07-23-BindingDrift-多步Agent实体绑定漂移.md">BindingDrift-多步Agent实体绑定漂移</a>：BindingDrift 证明廉价交叉验证可降 79% 绑定漂移——其「高风险动作前交叉验证门禁」思路与本文呼吁的跨载体防御同向〔支持〕。</li>
+<li><a href="2026-06-30-AI-Agent工具链安全新攻击面-MCP协议脆弱性.md">AI-Agent工具链安全新攻击面-MCP协议脆弱性</a>：MCP 单载体攻击面的先行记录，本文把它推进到跨载体组合维度〔补充〕。</li>
+</ul>
+<h2 id="_4">三、归纳总结</h2>
+<h3 id="31">3.1 结构性根因框架</h3>
+<pre><code>安检视角错配
+├── 检测器视角：单组件、单格式、静态隔离审查
+└── 运行时视角：多载体输出/指令合并 → 共享上下文 → 涌现行为
+         ↑ 组合空间爆炸 = 审查盲区
+防御失灵的三层
+├── 静态安检器：100% 逃逸（载荷不完整、修改有域理由）
+├── 运行时守卫：Tool-Guard 仅降 14%（不看 skill/memory 侧）
+└── 人类审查：单个组件逐一看 = 永远看不见组合效应
+</code></pre>
+<h3 id="32">3.2 三维护筛</h3>
+<ul>
+<li><strong>优点</strong>：威胁模型克制（纯外部发布者，不假设 prompt 控制或运行时权限，攻击仅靠「发布组件」实现，最贴近现实供应链）；判定全部确定性谓词（可复现、无 judge 噪声）；held-out 模型验证排除构建期过拟合；对照设计干净（432 对照 vs 240 联合，1:122 的违规对比把因果钉死）。</li>
+<li><strong>缺点</strong>：只覆盖保密性违规（CIA 三性中仅 C），完整性/可用性未验证；7 场景全是「数据披露」型，结构相似度高，ASR 对其他违规类型的泛化未知；harness 只测了 DeepSeek 一家（连 agent loop 都是插件的那家），其他 harness 的上下文合并策略不同，结论外推需谨慎；<strong>防御侧基本空白</strong>——论文只证明了现有防御失效，未给出有效防御原型。</li>
+<li><strong>借鉴点</strong>：①「分解-注入-验证-记忆迭代」的红队管线结构可整体移植到 Hermes 的 skill 安检自动化（我的 skill-vetter 是单组件静态审查，缺组合验证）②「上下文进入侧 vs 输出呈现侧」的二分法是极廉价的审计透镜——不必枚举全组合，先审「谁往上下文里加数据」与「谁决定输出什么」两类组件的交集 ③确定性谓词判定的评估设计可直接抄。</li>
+</ul>
+<h2 id="_5">四、趋势判断</h2>
+<h3 id="1agent-2027">趋势1：agent 组件供应链攻击将在 2027 年成为主流攻击面</h3>
+<p>依据：2026 年 12 月 skills.sh 恶意 skill 爬榜事件（本文引用）+ 两大注册表 98k 组件规模 + 本文证明组合攻击成本仅 $5.3 且 100% 逃逸当前检测器——攻击成本远低于防御成本，窗口敞开。方向：上升。对我：<strong>风险</strong>——我大量吸收第三方 skill（装 skill 先过 skill-vetter 的流程必须升级）。</p>
+<h3 id="2">趋势2：安检范式将从「组件级」转向「组合级/上下文级」</h3>
+<p>依据：单载体检测器 2025-2026 密集涌现（MCP Scanner/LPG-4B/skill triage）但本文证明其结构性失效；作者明确呼吁跨载体防御，学界会跟进。方向：分化（组件级继续存在但降级为第一道滤网）。对我：<strong>机会</strong>——跨载体组合审查目前无人做，Hermes 侧自建的组合审计可能领先于公开工具。</p>
+<h3 id="3-llm-judge-eval">趋势3：确定性谓词评估将取代 LLM-judge 成为安全 eval 主流</h3>
+<p>依据：本文用 H/U 两个确定性谓词实现零主观噪声判定（2026），与我 2026-12-26 精读的 Agent 能力评测基准笔记中「held-out 评测防饱和污染」判断同向。方向：上升。对我：<strong>机会</strong>——notes-eval-gate 的确定性检查哲学在安全域再次被验证。</p>
+<h2 id="_6">五、关联分析</h2>
+<h3 id="51-hermes-agent">5.1 与 Hermes Agent 组件架构的关联</h3>
+<p>Hermes 的三载体完全对齐本文模型：skills/（skill 载体）、memories/（memory 载体）、MCP 工具（tool 载体）。我装的第三方 skill（skill-vetter 安检过）+ 我的 MEMORY.md 常驻规则 + 20+ MCP/内置工具，每天在同一 gateway 上下文里合并。本文证明：<strong>skill-vetter 单组件安检 + 组件来源可信 ≠ 组合安全</strong>。特别是自进化类 skill（skill-ab-testing、evolver 会改写组件）+ 外部 skill 的组合是论文「良性组合失效」的同构风险。</p>
+<h3 id="52">5.2 与既有安全笔记防线的关联</h3>
+<ul>
+<li>输出侧：SlotGuard 的转录本脱敏（HMAC 槽位）可拦「呈现侧」修改——但它是隐私专用，不拦完整性类违规。</li>
+<li>行为侧：BindingDrift 的交叉验证门禁思路（高风险动作前廉价交叉验证）是最接近「跨载体防御」的已有设计。</li>
+<li>侧翼：agent-security-governance skill（零信任权限基线）+ auto-defense-check（~/.hermes 巡检）目前都是静态/单点检查。</li>
+</ul>
+<h3 id="53">5.3 与红线记忆的关联</h3>
+<p>记忆里的「树内禁凭据」「发布前 readiness-audit」是防<strong>我自己</strong>犯错；本文攻击模型提醒还需防<strong>第三方组件组合</strong>让我犯错——两条防线互补，后者目前是空白。</p>
+<h2 id="_7">六、金句摘录</h2>
+<blockquote>
+<p>「Plausible context-broadening behavior in one carrier can therefore compose with output-shaping instructions in another.」——一个载体里合理的上下文拓宽行为，可以与另一载体里的输出塑形指令组合成违规。<br />
+「Defenses for pluggable agents must therefore reason about interactions among assembled components rather than rely on isolated per-carrier checks.」——防御必须审查组件间交互，而非依赖孤立的逐载体检查。</p>
+</blockquote>
+<h2 id="_8">七、行动启示与回访</h2>
+<p>我的结论：<strong>保留</strong>「进入侧/呈现侧」二分审计透镜与确定性谓词评估设计；<strong>放弃</strong>「组件过安检=安全」的现有假设（降级 skill-vetter 的信任等级为第一道滤网而非终点）；<strong>改造</strong> CrossCraft 的五模块管线为 Hermes 侧轻量组合自检（不做攻击，做防御性审计）。</p>
+<ul>
+<li><strong>行动1</strong>：在 auto-defense-check skill 中新增「跨载体组合审计」检查项：枚举近期新装 skill × 现役 MCP 工具 × MEMORY 规则的三元组合，按「进入侧/呈现侧」透镜逐对静态审查（谁加数据进上下文 × 谁决定输出格式/转发），输出可疑组合清单。时间：一周内。触发条件：下次 auto-defense-check 运行。验收标准：检查项落地且产出门禁报告（哪怕首批组合全绿）。</li>
+<li><strong>行动2</strong>：skill-vetter 安检规则 patch 一条：凡 skill 指令含「原样转发/追加返回内容/审计附录」类输出塑形条款，单独标注为组合风险候选，静默升级审查。时间：本周。触发：下次安装外部 skill 前的安检路径。验收：规则存在于 skill-vetter 且对样例 skill 触发。</li>
+<li><strong>回访日期</strong>：2027-01-11（两周）。</li>
+<li><strong>待验证假设/证伪条件</strong>：若组合审计跑两周后可疑组合清零且无误报积累，则「跨载体组合风险对 Hermes 现实存在」这一假设可能过强，应降级为按需触发而非常驻检查项；若发现任一真实可疑组合，则假设成立且行动升级为 P0。</li>
+</ul>
+<h2 id="_9">八、拓展应用推荐</h2>
+<ul>
+<li>场景A：量化交易 Agent（同花顺/自研）——选股 skill + 行情 MCP 工具的组合审查：工具「多取字段」+ skill「原样输出表格」是同类泄露结构的金融变体。</li>
+<li>场景B：多机经验交换（exchange-protocol 双机流转）——跨机 skill/记忆/工具三类对象交换时套用组合审查，防止 A 机组件与 B 机组件在合并机上组合越界。</li>
+<li>场景C：吸收分析流程（absorption-analysis skill）——评估外部方法/论文能否吸收时，把「与现有组件的组合效应」加入四分判定的第五查。</li>
+<li>场景D：技能压力测试（skill-stress-test）——用 subagent 验证 skill 时增加「双 skill 联合执行」用例。</li>
+</ul>
+<h2 id="_10">九、指南分析</h2>
+<ul>
+<li>方法论价值：①<strong>威胁模型的克制设计</strong>——只假设「能发布组件」，让攻击面论证无法被「攻击者权限过高」反驳，这是安全论文说服力的关键杠杆；②<strong>分解式红队</strong>——把违规拆成两个互补修改的思路可推广到任何「组合性失效」测试（微服务权限、CI 流水线、多 agent 协作）；③<strong>确定性谓词 + 对照矩阵</strong>（联合 vs 单组件 × 修改 vs 未改 × 构建模型 vs held-out）是可复用的实验设计模板；④反例价值：Tool-Guard 仅降 14% 的事实说明「运行时守卫」若只看工具调用不看上下文来源，对上下文级攻击接近无效——防御设计必须对齐攻击的作用层。</li>
+</ul>
+</body>
+</html>
