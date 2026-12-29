@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FastRSI-推理引擎非侵入递归自改进</title>
+
+<meta property="og:title" content="FastRSI-推理引擎非侵入递归自改进" />
+<meta property="og:type" content="article" />
+<meta property="og:description" content="笔记 | academic" />
+<meta property="og:image" content="https://hpage.top/covers/2026-12-30-FastRSI-%E6%8E%A8%E7%90%86%E5%BC%95%E6%93%8E%E9%9D%9E%E4%BE%B5%E5%85%A5%E9%80%92%E5%BD%92%E8%87%AA%E6%94%B9%E8%BF%9B.png" />
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+SC:wght@400..700&family=Noto+Serif+SC:wght@400..700&family=Space+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=DM+Sans:wght@400..700&family=Outfit:wght@400..700&family=Nunito:wght@400..700&family=Merriweather:wght@400..700&family=Playfair+Display:wght@400..700&family=Source+Sans+3:wght@400..700&family=Source+Serif+4:ital,wght@0,400..700;1,400..700&family=Fira+Code:wght@400..600&display=swap');
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Source Serif 4', 'Noto Serif SC', Georgia, serif;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  line-height: 1.85;
+  font-weight: 450;
+  color: #2c2c2c;
+  background: #faf8f5;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.75em;
+  font-weight: 700;
+  color: #8b1a1a;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0.6em;
+}
+
+/* ═══ 标题正式化（2026-08-19）：衬线字体+紧凑字距+适度收紧行高 ═══ */
+h1 {
+  font-family: 'Noto Serif SC', 'Source Serif 4', Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  font-size: 1.6em;
+}
+
+/* ═══ tag 行（2026-08-19）：原首行 #tag 被误解析为 h1，现降级为小号 chips ═══ */
+.tag-line {
+  font-size: 0.78em;
+  line-height: 2.1;
+  margin: 0 0 0.8em 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 10px;
+  background: #f7f5f0;
+  color: #a0522d;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  font-size: 0.92em;
+  line-height: 1.7;
+  border: 1px solid #a0522d30;
+}
+
+/* ═══ 生成日期徽标（2026-08-19）：tag 行下方 ═══ */
+.note-date {
+  font-size: 0.75em;
+  color: #2c2c2c88;
+  margin: -0.4em 0 1.2em 0;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.02em;
+}
+
+h2 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.35em;
+  font-weight: 600;
+  color: #8b1a1a;
+  margin-top: 1.8em;
+  margin-bottom: 0.5em;
+  border-bottom: 1px solid #e8e0d4;
+  padding-bottom: 6px;
+}
+
+h3 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.12em;
+  font-weight: 600;
+  color: #8b1a1acc;
+  margin-top: 1.4em;
+}
+
+h4 {
+  font-size: 1em;
+  font-weight: 600;
+  color: #8b1a1aaa;
+}
+
+a {
+  color: #8b4513;
+  text-decoration: none;
+  border-bottom: 1px solid #8b451330;
+  transition: border-color 0.2s;
+}
+
+a:hover {
+  border-bottom-color: #8b4513;
+}
+
+code {
+  background: #f7f5f0;
+  color: #9a5b13;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+}
+
+pre {
+  background: #3c3226;
+  color: #f5f0e8;
+  border: none;
+  padding: 20px 24px;
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.6;
+  font-size: 0.88em;
+  margin: 1.2em 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+blockquote {
+  border-left: 4px solid #a0522d;
+  margin: 1.2em 0;
+  padding: 12px 20px;
+  color: #2c2c2ccc;
+  background: #f5f0e8;
+  border-radius: 0 6px 6px 0;
+}
+
+/* ═══ 首块引用=元信息块：字号0.75em对齐日期徽标，日期并入末行（2026-08-20）═══ */
+body > blockquote:first-of-type {
+  font-size: 0.75em;
+  font-style: normal;
+  line-height: 1.7;
+  padding: 8px 16px;
+  margin: 0.6em 0 1.2em 0;
+  opacity: 0.92;
+}
+body > blockquote:first-of-type p { margin: 0.15em 0; }
+body > blockquote:first-of-type .meta-date {
+  font-size: 1em;
+  color: #2c2c2c88;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  letter-spacing: 0.02em;
+  margin: 0.5em 0 0 0;
+}
+
+/* ═══ 有序列表：点缀色序号（Punk微排风）— 数字徽章替代默认数字 ═══ */
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: 2em;
+  margin-bottom: 0.4em;
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #a0522d;
+  background: #a0522d18;
+  border-radius: 999px;
+}
+
+/* ═══ checkbox 任务清单：方框可视化（配合 md2html_batch 的 [ ]→checkbox 转换） ═══ */
+input[type="checkbox"] {
+  accent-color: #a0522d;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.45em;
+  flex-shrink: 0;
+}
+li:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  padding-left: 0;
+  margin-left: 0;
+}
+li:has(> input[type="checkbox"]) input {
+  margin-top: 0.42em;
+}
+
+/* ═══ 图片叙事：图片属于文章叙事的一部分，配呼吸空间 ═══ */
+img {
+  display: block;
+  margin: 1.5em auto;
+  max-width: 100%;
+  border-radius: 8px;
+}
+figure {
+  margin: 1.6em 0;
+}
+
+/* ═══ 代码块 macOS 窗口（Punk微排风）：主题色底 + 红黄绿三点 ═══ */
+pre {
+  position: relative;
+  padding-top: 30px;
+  border-radius: 10px;
+}
+pre::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: 20px 0 0 #febc2e, 40px 0 0 #28c840;
+}
+
+/* ═══ 删除线：失效内容标记（Punk微排） ═══ */
+del {
+  color: #2c2c2c88;
+  text-decoration-color: #a0522daa;
+}
+
+/* ═══ 列表悬挂缩进（修复长文本换行顶格）：适配移动端 + Punk微排序号风 ═══ */
+ul, ol {
+  padding-left: max(1em, min(1.5em, calc((100vw - 320px) * 0.05)));
+}
+li {
+  padding-right: 0.5em;
+  line-height: 1.65;
+}
+li > ul, li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0.3em;
+}
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0 !important;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: max(1.6em, calc((100vw - 320px) * 0.1));
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: clamp(0.7em, 2.5vw, 0.78em);
+  font-weight: 600;
+  color: #a0522d;
+  background: #a0522d18;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* ═══ table：样式化（2026-08-14 修复——曾误设 display:none 导致所有笔记表格隐形） ═══ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.4em 0;
+  font-size: 0.92em;
+  line-height: 1.55;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #e8e0d4;
+  border-radius: 6px;
+  font-feature-settings: 'tnum' 1, 'liga' 0;
+}
+th, td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid #e8e0d4;
+  display: table-cell;
+}
+th {
+  background: #f5f0e8;
+  font-weight: 600;
+  color: #a0522d;
+  border-bottom: 2px solid #a0522d;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #f5f0e880; }
+
+img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 8px 0;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: #e8e0d4;
+  margin: 2.5em 0;
+}
+
+ul, ol {
+  padding-left: 1.6em;
+}
+
+li { margin-bottom: 4px; }
+
+strong { color: #8b1a1a; }
+
+
+        h1 { font-style: italic; }
+        h1::before { content: '§ '; color: #a0522d40; font-size: 0.7em; vertical-align: middle; }
+        
+
+/* 响应式 */
+@media (max-width: 640px) {
+  body { padding: 20px 16px; }
+  h1 { font-size: 1.45em; }
+  h2 { font-size: 1.2em; }
+  pre { padding: 14px 16px; font-size: 0.82em; }
+}
+
+/* 打印优化 */
+@media print {
+  body { background: white; color: black; max-width: 100%; }
+  pre { border: 1px solid #ddd; box-shadow: none; }
+  a { color: #333; border-bottom: none; }
+}
+</style>
+</head>
+<body><!--HPGATE--><script>(function(){
+"use strict";
+if(location.hostname!=="hpage.top"&&location.hostname!=="www.hpage.top")return;
+var S="25b2c244d2406b3ba7a2d9a885b29392",H="63ff3da78c281ed6a51bd4e525de71a2e46012464e9874ca013b3189cbf63730",I=600000,K="hpgate_v2",TTL=600000,bc=null;
+try{bc=new BroadcastChannel("hpgate_bc")}catch(e){}
+try{localStorage.removeItem(K)}catch(e){}
+function load(){try{var v=JSON.parse(sessionStorage.getItem(K)||"null");if(v&&v.h===H&&typeof v.t==="number"&&Date.now()-v.t<TTL)return v}catch(e){}return null}
+function save(t){try{sessionStorage.setItem(K,JSON.stringify({h:H,t:t}))}catch(e){}}
+function drop(){try{sessionStorage.removeItem(K)}catch(e){}}
+function relock(){drop();location.replace(location.pathname+"?_g="+Date.now())}
+function unlockedState(){
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if(d.q===1){var v=load();if(v){try{bc.postMessage({a:1,h:H,t:v.t})}catch(e){}}}};
+function chk(){
+var v=load();
+if(!v){relock();return}
+fetch(location.pathname+"?_g="+Date.now(),{cache:"no-store"})
+.then(function(r){return r.text()})
+.then(function(t){
+var m=t.match(/H="([0-9a-f]{64})"/);
+if(!m||m[1]!==H)relock();
+}).catch(function(){});
+}
+setInterval(chk,60000);
+window.__hpgateCheck=chk;
+}
+var ok=!!load();
+if(ok){unlockedState();return}
+var st=document.createElement("style");
+st.id="hpgate-style";
+st.textContent="body>*:not(#hpgate){display:none!important}body{overflow:hidden!important;background:#0d1020!important}";
+document.head.appendChild(st);
+var o=null,pw=null,err=null,go=null,pending=null;
+function showGate(){
+pending=null;
+o=document.createElement("div");
+o.id="hpgate";
+o.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 50% 40%,#1b2140 0%,#0d1020 60%,#090b16 100%);font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;";
+o.innerHTML='<div style="width:min(360px,86vw);padding:40px 36px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.5);text-align:center;">'
++'<div style="font-size:34px;margin-bottom:10px;">🔐</div>'
++'<div style="color:#e8eaf6;font-size:17px;font-weight:600;letter-spacing:.5px;margin-bottom:22px;">私有知识库 · 访问验证</div>'
++'<input id="hpgate-pw" type="password" autocomplete="off" placeholder="请输入访问密码" style="width:100%;box-sizing:border-box;padding:12px 14px;font-size:16px;color:#e8eaf6;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:10px;outline:none;" />'
++'<div id="hpgate-err" style="color:#ff8a8a;font-size:13px;height:18px;margin:8px 0 2px;"></div>'
++'<button id="hpgate-go" style="width:100%;padding:12px;font-size:15px;font-weight:600;color:#fff;background:linear-gradient(135deg,#5b6ee8,#7c4de8);border:none;border-radius:10px;cursor:pointer;">进入</button>'
++'</div>';
+(document.body||document.documentElement).appendChild(o);
+pw=o.querySelector("#hpgate-pw");err=o.querySelector("#hpgate-err");go=o.querySelector("#hpgate-go");
+go.addEventListener("click",unlock);
+pw.addEventListener("keydown",function(e){if(e.key==="Enter")unlock()});
+setTimeout(function(){try{pw.focus()}catch(e){}},50);
+}
+function pass(broadcast,adoptT){
+var t=adoptT||Date.now();
+save(t);
+if(broadcast&&bc){try{bc.postMessage({u:1,h:H,t:t})}catch(e){}}
+if(pending){try{clearTimeout(pending)}catch(e){}pending=null}
+if(st){st.remove()}
+if(o){o.remove()}
+unlockedState();
+}
+function unlock(){
+var v=pw.value;
+if(!v)return;
+err.textContent="";
+if(!(window.crypto&&crypto.subtle&&window.TextEncoder)){err.textContent="当前环境不支持安全验证，请用 HTTPS 访问";return}
+crypto.subtle.importKey("raw",new TextEncoder().encode(v),{name:"PBKDF2"},false,["deriveBits"]).then(function(k){
+return crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new TextEncoder().encode(S),iterations:I},k,256);
+}).then(function(d){
+var h=Array.prototype.map.call(new Uint8Array(d),function(b){return("0"+b.toString(16)).slice(-2)}).join("");
+if(h===H)pass(true);
+else{err.textContent="密码不正确，请重试";pw.value="";pw.focus()}
+}).catch(function(){err.textContent="验证失败，请重试"});
+}
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if((d.a===1||d.u===1)&&d.h===H&&typeof d.t==="number"&&Date.now()-d.t<TTL)pass(false,d.t)};
+if(bc){try{bc.postMessage({q:1})}catch(e){}}
+if(bc){pending=setTimeout(showGate,300)}else{showGate()}
+})();
+</script><!--/HPGATE-->
+<h1 id="fastrsirsi">FastRSI：生产推理引擎上的快速非侵入递归自改进（RSI 瓶颈已从写代码转移到验证带宽）内容整理</h1>
+<blockquote>
+<p><strong>来源</strong>：arXiv cs.DC / cs.LG / cs.OS / cs.PF（2026-12-28 提交，v1）<br />
+<strong>原文链接</strong>：https://arxiv.org/abs/2612.45300<br />
+<strong>作者</strong>：Yifei Wu, Luping Wang, Jiyu Luo, Weigao Chen, Haoran Geng, Wenchao Wu, Rui Zhang, Yonghe Zhang<br />
+<strong>记录日期</strong>：2026-12-30<br />
+<strong>精读方式</strong>：arXiv API 自主选文（策略 B）→ HTML 全文 + 表格定向提取；论文 &lt;7 天，社区源按规则跳过</p>
+
+<p class="meta-date">生成日期 2026-12-30</p></blockquote>
+<p><strong>标签</strong>：#RSI #递归自改进 #推理引擎 #SGLang #验证带宽 #CUDA-Graph #Hermes借鉴</p>
+<hr />
+<h2 id="_1">〇、定锚：我的现状与目标</h2>
+<p>我的 Hermes 自进化循环（skill-ab-testing / evolver / SearchEvo 式 harness 进化）目前卡在同一个地方：<strong>提出改进快，验证改进慢</strong>。每条 skill patch 要跑 subagent 对比、回读、再决定是否替换正式版，一轮 5-15 分钟；GPU 侧（Jetson 单卡 / AutoDL 按量）更是"主机思考、GPU 空转"。这篇论文把"验证带宽是 RSI 瓶颈"这件事在 8 卡生产推理引擎上量化到了极致，并给出三件可迁移的工程原则：<strong>把重建单元做小、模型只做排序不做否决、晋升必须过零依赖的干净进程认证</strong>。我的目标是把这三条原则映射到 Hermes 的 skill 晋升门禁与训练车间的 GPU 利用率上，而不是照抄 8 卡 CUDA Graph 代码。</p>
+<hr />
+<h2 id="_2">一、内容整理</h2>
+<h3 id="11-rsi-2026">1.1 问题定义：为什么闭环 RSI 在生产引擎上跑不动〔观点/数据，2026〕</h3>
+<ul>
+<li><strong>核心命题</strong>：在未改造的生产推理栈（SGLang / vLLM / SGLang-Diffusion）上做闭环 RSI，瓶颈不是代码生成，而是<strong>验证延迟、可观测性与归因</strong>。论文在 profile 中给出三个具体瓶颈：</li>
+<li><strong>Boot-once 进程模型</strong>：worker 把可变 Python/C++ 代码与分片权重、内存池、NCCL 通信组、捕获的 CUDA Graph 绑在一个进程里。改一行调度器代码 → 整个 worker 组重建。冷启动阶段耗时：导入 5,168 个 Python/C++ 模块 + CUDA/NCCL 初始化 14.4–86.3 s，权重加载 14.0–136.0 s，池分配 6.0–9.0 s，CUDA Graph 捕获 18.0–188.2 s。</li>
+<li><strong>无引导搜索浪费 GPU 试验</strong>：一个未筛的 MoE 搜索战役里，182 个提案（83 个被语法/静态预检过滤），剩余 99 个真上 GPU 的提案中 <strong>95 个（96.0%）崩溃或零收益</strong>，烧掉 107.1 个 8 卡节点分钟只换 4 个有效加速。</li>
+<li><strong>静态否决反向丢掉赢家</strong>：用静态 FLOP 估算或近似模拟分数做硬准入门，会误杀未建模的投机解码收益与自定义融合核。</li>
+<li><strong>串行化浪费</strong>：主机侧的 agent 推理、编译、重启与 GPU 基准串行，导致 8 卡服务器约 <strong>九成墙钟时间算力利用率低于 20%</strong>。</li>
+</ul>
+<h3 id="12-table-12026">1.2 五类修改与失效范围（Table 1）〔方法，2026〕</h3>
+<p>论文按"一次编辑会失效哪些运行时状态"给修改分类，并给出 FastRSI 对应的过渡层级：</p>
+<ul>
+<li><strong>调度与准入</strong>（请求排序、batch 上限、chunked-prefill 预算）：只失效策略状态，权重与通信组完好 → 原生冷重启 85–318 s，FastRSI 走 R0/R1 或 R2。</li>
+<li><strong>核函数与模型接线</strong>（自定义 Triton/卷积缓存、注意力后端、DiT KV）：失效整个引擎代（generation）→ 冷重启 + JIT，FastRSI 走 R2，涉及初始化/ABI 时升 R3。</li>
+<li><strong>内存池与投机解码</strong>（KV/状态池比例、radix cache、NEXTN/EAGLE 草稿模型）：失效 generation，主权重完好 → R2。</li>
+<li><strong>并行与放置</strong>（TP=8 → DP=2,TP=4,EP=4、NCCL、DiT pinning）：失效整个 worker 组，需重分片 → 冷重启，FastRSI 走 R3 并复用权重 vault。</li>
+<li><strong>检查点与量化加载器</strong>（反序列化路径、NVFP4/MXFP4 打包）：失效会话 vault → R3（进程 + 重载）。</li>
+</ul>
+<blockquote>
+<p><strong>关键数字</strong>：在论文的部署里，分片权重 + 分页 KV + 循环状态池占设备显存 <strong>77%–94%</strong>，所以"保留权重、只重建调度器/池/图"的收益巨大。</p>
+</blockquote>
+<h3 id="13-wheel-2026">1.3 系统架构：一个可卸载的 wheel + 五方法适配器〔方法，2026〕</h3>
+<p>FastRSI 以<strong>单个可安装、可卸载的 Python wheel</strong> 形式附加到未修改的上游引擎，不 fork、不注入 <code>sitecustomize</code> 隐式钩子。</p>
+<ul>
+<li><strong>HostHandover 契约</strong>：用四个回调把"服务器启动"与"设备所有权"分离——<code>devices</code>（GPU UUID 盘点）、<code>release</code>（主机静默）、<code>launch</code>（原生重启）、<code>deployed</code>（端点身份回读）。状态机幂等：ATTACHED → RUNNING_GEN → QUIESCING → HANDING_BACK → STOCK_RESTORED。</li>
+<li><strong>四层资源所有权</strong>：会话 vault 资产 <code>L_sess</code>（进程外 VMM、pinned-SHM 权重板）、worker 组状态 <code>L_proc</code>（worker、NCCL、映射绑定）、引擎代状态 <code>L_gen</code>（调度器、内存池、捕获图）。</li>
+<li><strong>过渡层级 R0–R4</strong>（单调升级，R0/R1 仅在满足驻留资产兼容与插件安全契约时可选触发）：</li>
+<li>R0/R1：可选的进程内快补丁（热补丁钩子）。</li>
+<li><strong>R2 = 代重建</strong>：退役 IPC 句柄、CUDA Graph、KV 池，重绑 CodeType 对象但<strong>不重跑模块初始化器</strong>，在驻留的 worker/通信组/权重上调用 SGLang 原生构造器。</li>
+<li><strong>R3 = worker 组替换</strong>：对不兼容编辑（初始化器、默认参数/装饰器绑定、编译的 .so、加载期权重重排、未捕获的量化属性）做进程替换，带 pre-CUDA staging 与权重 vault 复用。</li>
+<li><strong>R4 = 原生进程认证</strong>：晋升产物在<strong>零 FastRSI 依赖</strong>的新鲜上游进程里认证，留下独立启动配置 + 最小 git diff。</li>
+</ul>
+<h3 id="14-r2r3-2026">1.4 R2/R3 的定量收益〔数据，2026〕</h3>
+<ul>
+<li>R2 重建耗时：SGLang 压力套件 <strong>4.4–8.8 s</strong>，511 GB MoE <strong>13.6–30.2 s</strong>（对比冷启动 85–318 s）。</li>
+<li>R2 比 R3 快 <strong>2.6–9.8×</strong>；在 511 GB 检查点上冷启动/过渡比达 10.5–23.3×。</li>
+<li>实战战役中 <strong>94.8%（55/58）</strong> 的过渡走托管 R2 或 vault/warm R3。</li>
+<li>量化 MoE 源码重载：R3 95.1/97.1 s vs R2 25.8/28.8 s（3.69× / 3.37×）。</li>
+</ul>
+<blockquote>
+<p>** reload 经济学公式（Eq. 1）<strong>：串行试验加速比 S = (T_eval + T_cold) / (T_eval + p·T_fast + (1−p)·T_miss)。当 T_eval = 35–45 s、T_cold = 85–318 s 时，把 5.9 s 的 R2 再缩到 0.1 s 热补丁只多省 </strong>11.4%–14.2%<strong> 的 R2 试验时间——所以论文</strong>放弃追求极限热补丁**，优先广覆盖的原生重建。这是一个非常值得学的工程取舍：先吃大头，别在尾部收益上引入 CUDA Graph 陈旧重放风险。</p>
+</blockquote>
+<h3 id="15-revafx2026">1.5 RevaFX：循环内性能模型——只排序，不否决〔方法，2026〕</h3>
+<p>RevaFX 是 FastRSI 的内部性能模型，四阶段：</p>
+<ol>
+<li><strong>FX 图捕获</strong>：把分片权重、分配器/slab 对齐的 CUDA Graph 工作区、激活缓冲按候选拓扑分解，预测每 rank KV 容量——与物理多卡 OOM 结果 <strong>91/91 一致</strong>，966 次实际准入 <strong>0 次现场 OOM</strong>。</li>
+<li><strong>算子降级</strong>：把稠密/MoE GEMM、分页/线性注意力、归一化、量化、集合通信映射到 <strong>12 个形状参数化的 OpDescriptor 族</strong>。</li>
+<li><strong>调度器重放</strong>：在 CPU 虚拟时钟上，通过 <code>VirtualWorkerShim</code> 用零字节张量描述符<strong>重放引擎未修改的 Python 请求队列、radix/分页 KV 分配器、chunked-prefill 调度器</strong>。两条参考 SGLang trace 上，batch 组成与 KV 分配在 277/277（distinct-prompt）与 273/273（shared-prefix）步上匹配。</li>
+<li>
+<p><strong>DagClock 关键路径定价</strong>：在主机调度、GPU 计算、NCCL 三流 DAG 上求解 C99 关键路径，1.9–5.1 s；四层回退定价（历史试验校准锚 → 硬件算子延迟表 → 解析 α–β 集合通信与 Roofline → 形状先验）。输出 <code>Impact_i(c)</code> = 算子族 i 在关键路径上的占用份额，Σ ≤ 1。</p>
+</li>
+<li>
+<p><strong>为什么不用独立模拟器</strong>：独立离散事件模拟器自己重写调度逻辑，随上游引擎演进漂移；静态 FLOP 估算漏掉 prefill–decode 干扰与内存碎片。</p>
+</li>
+<li><strong>无引导的代价</strong>：早期无引导 MoE 战役中，agent 平均每个有效观测做 <strong>304 次 shell grep</strong>，有效观测率从 3.35 掉到 1.91 obs/h。</li>
+</ol>
+<blockquote>
+<p><strong>"只排序不否决"的证据（Table 5A）</strong>：方向一致性只有 73.2%（120/164 对），所以模拟不能当准入门。回溯实验：对 250 个有效父对里 77 个硬件真赢家施加 <strong>−2% 模拟回退否决 → 误杀 18/77（23.4%）</strong>；放宽到 −5% 仍误杀 13/77（16.9%），−10% 误杀 12/77（15.6%）。结论：<code>allow_submit=True, veto=False</code>，只保留<strong>容量不可行</strong>（KV headroom ≤ 0）的硬标记。</p>
+</blockquote>
+<h3 id="16-2026">1.6 归因：逻辑谱系与物理执行解耦〔方法/案例，2026〕</h3>
+<ul>
+<li><strong>问题</strong>：多智能体 RSI 为省重建成本，把共享同一 <code>L_proc</code> 拓扑的候选排在一起执行（A → C → B），但一个可变的 Working 指针导致同一候选（1,822.7 vs 1,821.0 tok/s）<strong>对父 A 记 +95.2%，对物理前驱 C 记 −41.4%</strong>。</li>
+<li><strong>解法</strong>：逻辑研究空间（不可变分叉 DAG，支持 diff/checkout/三路合并）与物理执行空间分离；B 在 C 之后过渡时应用完整可执行 diff <code>Δ_exec(C,B)</code>，从原生构造器重建 KV 池与 CUDA Graph，使 B 既不继承 C 的代码也不继承其请求状态；每次同时记录<strong>对 S0、对逻辑父、对 warm 现役、对 certified 现役</strong>四个锚点的 delta。</li>
+<li><strong>来源追踪</strong>：用 Python 3.12 <code>sys.monitoring</code>（PY_START）+ <code>os.environ</code> 拦截记录实际执行过的加载路径集合，避免 200 s 的静态 AST 爬取及其导致的 32/33 假传递失效。</li>
+<li><strong>GraphObserver</strong>：稳态 CUDA Graph 重放是设备端零 Python 调用，请求期行命中检查无法确认补丁真跑了；GraphObserver 把捕获期 Python 调用点链接到跨 TP×DP rank 的重放 bucket 实例，暴露 <code>partial=True</code> 回退。</li>
+</ul>
+<h3 id="17-51-750-8-2026">1.7 评估：51 个战役、&gt;750 8 卡节点小时〔数据，2026〕</h3>
+<ul>
+<li><strong>平台</strong>：8× RTX PRO 5000（Blackwell SM120，72 GB GDDR7，PCIe 5.0）、8× H20（Hopper SM90，141 GB）、8× H800（80 GB）；SGLang 0.5.13、SGLang-Diffusion 0.5.12（4×H20 跑 Wan2.2），vLLM 0.30+ 只跑生命周期/故障注入套件。</li>
+<li><strong>Table 3 端到端（在线吞吐 R4 认证，tok/s）</strong>：</li>
+<li>Qwen3.6-27B Dense BF16 @H20：1,514.4 → 4,577.8（3.02×）；配置 DP=2,TP=4 + NEXTN(3/4) + FlashInfer + ReplaySSM + breakable graph。</li>
+<li>Qwen3.6-27B @PRO 5000：644.3 → 2,502.7（3.88×）。</li>
+<li>Qwen3.8-Flash MoE+LinAttn @PRO 5000（6 h）：809.8 → 3,146.3（3.89×），Batch-128 达 5.30×；配置 DP=2,TP=4,EP=4 + NEXTN + MXFP4 + 37 层 short-conv 权重 dtype 缓存（该补丁单独 +9.52%）。</li>
+<li>GLM-5.3-Flash NVFP4 MoE @PRO 5000：615.5 → 1,314.4（2.14×）；TP=8,EP=8 + NEXTN + breakable graph。</li>
+<li>511 GB DeepSeek-V4.1-Flash（4 h）：在线 +6.6%，观测率 +47.7% obs/h。</li>
+<li>Wan2.2-T2V-A14B：生成快 <strong>1.46×</strong>，RGB 帧 SHA-256 逐字节一致。</li>
+<li><strong>Table 4 外部对比（同为 2 h 搜索预算）</strong>：</li>
+<li>Qwen3.6-27B @H20：RSInfer 0.98×（MoE 检查点移植失败 HTTP 400）；RedRSI-Serve 2.48×；<strong>FastRSI 3.02×</strong>，GPU 占空比 33.1% vs RedRSI 12.1%。</li>
+<li>Qwen3.6-27B @H800 跨架构：RedRSI 1.87× vs FastRSI 3.29×。</li>
+<li>Qwen3.8-Flash @H20：2.50× vs 2.51×（持平，TPOT 7.24 vs 4.55 ms）。</li>
+<li>GLM-5.3-Flash @PRO 5000：RedRSI 1.03× vs FastRSI 2.14×（+119.4%）。</li>
+<li><strong>Table 5C 四阶段流水线（8 候选重放，GLM-5.3-Flash @H20）</strong>：</li>
+<li>P0 串行冷重启：1,564.1 s，切换 1,023.6 s，GPU 利用率均值 24.1%（P50 = 0%）。</li>
+<li>P1 R0/R2 + vault：889.9 s（1.76×）。</li>
+<li>P2 + 预暂存（串行无重叠）：892.3 s（1.75×）——<strong>单独加预暂存没用，必须与重叠配合</strong>。</li>
+<li>P3 + 重叠（重放 61.5%–90.8% 的模拟调用与 pre-CUDA 导入）：整体达 <strong>2.26×</strong> 试验率。</li>
+<li><strong>Table 6 稳定性/正确性/可卸载</strong>：</li>
+<li>SM120 与 SM90 各 100 步序列（24 R2 + 60 R3-VMM + 16 驻留）100/100 通过，显存与 FD 零漂移；R2 4.36–5.91 s / 7.07–8.81 s。</li>
+<li>4 类故障恢复 4/4，平均 16.1 s，下一次 R2 5.39 s。</li>
+<li>R4 新鲜进程 MMLU-Pro/GSM8K 子集基本持平（个别 ±2–4 分，100 题粒度 1%/题）；严格 SLO（TTFT ≤ 1 s、TPOT ≤ 25 ms，λ=3 req/s）合规 100%。</li>
+<li>卸载后 27/27 venv 干净恢复，0 残留文件。</li>
+</ul>
+<h3 id="18-2026">1.8 保真门禁〔方法，2026〕</h3>
+<ul>
+<li>LLM：目标 token 偏移筛查 <code>Δp_cal ≤ 0.060</code>；DiT：PSNR ≥ 28 dB。</li>
+<li>反例：Wan2.2 上有损动态 FP8 把延迟降到 5.25 s，但 PSNR 掉到 23.3 dB——被门禁拦下。</li>
+<li>多锚点日志防止"对移动的 warm worker 顺序计分"的测量陷阱。</li>
+</ul>
+<hr />
+<h2 id="_3">二、查询拓展</h2>
+<blockquote>
+<p>论文提交 &lt;7 天，按规则跳过社区解读源；改用 arXiv API 对论文引用的同簇系统做<strong>存在性与时间线验证</strong>（2026-12-30 实查）。</p>
+</blockquote>
+<h3 id="21-rsi-arxiv-api">2.1 服务级 RSI 簇（arXiv API 实查）〔补充〕</h3>
+<ul>
+<li><strong>RSInfer: Rethinking Inference Infrastructure When AI Agents Become the Systems Engineers</strong> — 2612.05815（2026-12-03，v3）。〔支持〕论文 Table 2 把它归为"模块化运行时 / 事务性单元热重载"，代价是放弃上游兼容。</li>
+<li><strong>SwiftReboot: Fast LLM Inference Engine Restart through Fine-Grained Resource Reuse</strong> — 2612.16000（2026-12-10，v3）。〔补充〕客户端-服务器驻留层 + 预初始化 standby 进程，跨重启保留 CUDA 上下文与兼容的 CUDA Graph；与 FastRSI 的进程内代重建互补。</li>
+<li><strong>FleetRSI: Scaling RSI for LLM Serving via Agent-GPU Disaggregation</strong> — 2612.16214（2026-12-10）。〔补充〕集群级 agent-GPU 解耦，正交层。</li>
+<li><strong>RedRSI-Serve</strong> — 2612.18163（2026-12-11，v2）；同组 <strong>RedRSI-RL</strong>（后训练基础设施的记忆驱动演化工作流）— 2612.18215。〔反驳/对照〕fork 路线，FastRSI 在三组对比中领先、一组持平。</li>
+<li><strong>Assay</strong>（论文引为 gate-guarded restart loop）：arXiv 标题检索未命中同名论文；本地已有笔记《2026-12-24-Assay网关守卫式推理吞吐自主优化》，以该笔记为对照源。〔待验证〕</li>
+</ul>
+<h3 id="22">2.2 "静态否决误杀赢家"的对照〔反驳〕</h3>
+<ul>
+<li>论文自己给出反面数据：容量检查 91/91 可信，但<strong>吞吐方向一致性只有 73.2%</strong>，且 −2% 否决误杀 23.4% 真赢家。这反驳了"用一个便宜模拟器当准入门"的直觉——便宜模型只能当排序器与容量护栏，不能当收益裁判。</li>
+<li>这与本地笔记《2026-12-11 SearchEvo》的"三态验收门 Invalidate/Accept/Reject + 单层编辑预写预期"互为印证：<strong>验收由真跑决定，模型只负责排序和排雷</strong>。</li>
+</ul>
+<h3 id="23-cuda-graph">2.3 CUDA Graph 捕获期/重放期的可观测性盲区〔补充〕</h3>
+<ul>
+<li>稳态 CUDA Graph 重放期间没有 Python 调用，所以"补丁是否真被执行"无法用行命中确认；单 rank try/except 回退会制造假阳性。论文用捕获期调用点 → 重放 bucket 实例的跨 rank 映射解决。对本地 llama.cpp/Ollama 类边缘栈，这一盲区同样存在（图执行后无法从 Python 层观察），但边缘侧通常不开 graph 捕获，影响小于数据中心。</li>
+</ul>
+<hr />
+<h2 id="_4">三、归纳总结</h2>
+<h3 id="31-rsi">3.1 框架：RSI 三角——重建成本 × 提案产出 × 验证带宽</h3>
+<pre><code>闭环 RSI 吞吐 = 试验率 × 提案收益率
+                 ↑            ↑
+        重建成本(4.4-8.8s)   RevaFX 排序(不否决)
+        + 重叠流水线         + 保真门禁(Δp_cal/PSNR)
+                 ↓
+        归因可信度：逻辑谱系 ⊥ 物理执行，四锚点 delta
+                 ↓
+        晋升：R4 零依赖新鲜进程认证 → 独立配置 + 最小 git diff
+</code></pre>
+<ul>
+<li><strong>原则一：把重建单元做小</strong>。以"引擎代"（调度器 + 池 + 图）而非进程为替换单元，保留最贵的权重与通信组；不兼容编辑才单调升级到进程替换。</li>
+<li><strong>原则二：模型只排序不否决</strong>。容量/可行性可硬标，收益方向只做排序；否则误杀 15–23% 的真赢家。</li>
+<li><strong>原则三：晋升必须零依赖认证</strong>。warm 分数永不直接更新 certified 现役；新鲜上游进程复测后才算晋升，卸载后不留钩子。</li>
+<li><strong>原则四：归因要解耦</strong>。批量执行时物理顺序 ≠ 逻辑父子关系；必须按逻辑父做 diff 重建，并记录多锚点 delta。</li>
+</ul>
+<h3 id="32">3.2 三维护筛</h3>
+<ul>
+<li><strong>优点</strong>：</li>
+<li>适用条件明确——8 卡、生产引擎、77–94% 显存被权重+KV 占据、冷启动 85–318 s 的场景；证据强度高（51 战役、&gt;750 节点小时、双架构、双引擎、故障注入、100 步稳定性、卸载审计）。</li>
+<li>消融诚实：P2 单独加预暂存无效（1.75× vs P1 1.76×），说明收益来自重叠而非暂存本身。</li>
+<li>与外部基线对比三胜一平，且公开了 RedRSI 在一组里持平的数据。</li>
+<li><strong>缺点</strong>：</li>
+<li>单节点预留分配假设；多节点解耦与无命中切换（hitless shadow handover）是未完成工作。</li>
+<li>失败语义是"前滚恢复"（SGLang 先退役再构造，失败走 R3），只有 100 步有界稳定性验证，无无界运行的形式化保证。</li>
+<li>8 卡驻留 worker 组在单卡微基准时仍占 HBM；需要可休眠的 pinned 权重 vault，这是未来工作。</li>
+<li>方向一致性 73.2% 说明 RevaFX 作为排序器也有限；论文靠"不否决"规避而非提升精度。</li>
+<li>⚠️ 未看到代码发布链接（全文只有 arXiv HTML 反馈/LaTeXML 链接），可复现性待观察。</li>
+<li><strong>借鉴点</strong>（改造方法写明）：</li>
+<li>Hermes skill 晋升门禁：把"预写预期收益"从<strong>准入门</strong>降为<strong>排序信号</strong>，只保留安全/容量类硬门（对应 RevaFX 的 <code>veto=False</code> + 容量硬标）。</li>
+<li>批量 patch 归因：同时记录对基线、对逻辑父、对当前正式版、对上一候选的四个 delta，禁止用单一可变"当前指针"顺序计分。</li>
+<li>R4 思想：晋升后在<strong>干净会话</strong>（无本次调试产生的临时文件/环境变量/记忆注入）里复跑一次验收，再替换正式版。</li>
+<li>训练车间：GPU 利用率 P50=0% 的串行病与我在 AutoDL 上"主机思考 GPU 空转"同构；先把可重叠的主机工作（数据预处理、下一个变体脚本准备、校验脚本）与 GPU 试验重叠，再谈缩短重启。</li>
+</ul>
+<hr />
+<h2 id="_5">四、趋势判断</h2>
+<h3 id="1-rsi-2026-12">趋势1：服务级 RSI 从"写代码"转向"验证带宽"，2026-12 出现论文簇〔上升〕</h3>
+<ul>
+<li>依据：2025 年代的代表是核函数合成器（FunSearch、AlphaEvolve、AI CUDA Engineer）；2026-12-03 到 12-28 的 25 天内，arXiv 出现 RSInfer（12-03）、SwiftReboot（12-10）、FleetRSI（12-10）、RedRSI-Serve/RL（12-11）、FastRSI（12-28）——全部以<strong>重建/重载/认证/归因</strong>为核心贡献而非代码生成。〔数据来自本次 arXiv API 实查〕</li>
+<li>对我：机会。我的自进化循环与领域前沿同病（验证慢），这些论文的工程原则可直接借鉴；风险是我若继续把精力花在"让 agent 写更好的 patch"而忽略验证流水线，会与前沿错位。</li>
+</ul>
+<h3 id="2-fork">趋势2：从 fork 到可卸载——"非侵入"成为系统类论文的硬指标〔上升〕</h3>
+<ul>
+<li>依据：FastRSI Table 2 把"Upstream 直接附加"与"Stock R4 零依赖认证"列为独立列，并以 27/27 venv 干净卸载审计作证据；对照 RSInfer（需定制包）、RedRSI（需 fork）。这与本地 1216 定调的"后台自主进程只许改 skill 文件、禁碰系统配置"同一价值取向：<strong>改动必须可撤、可审计</strong>。</li>
+<li>对我：机会。Hermes 的 skill/Hook 层天然是"可卸载 wheel"，应坚持把改进放在 skill 层而非 gateway 核心补丁层。</li>
+</ul>
+<h3 id="3">趋势3：性能模型角色分化——"容量硬门 + 收益软排序"〔分化〕</h3>
+<ul>
+<li>依据：论文用 23.4% 误杀率证明收益方向不可硬否决，但容量可行性 91/91 可硬门。行业里"用模拟器当准入"的路线（独立离散事件模拟）与"重放真实调度器"路线正在分化。</li>
+<li>对我：机会。skill-ab-testing 与 evolver 的验收门应显式区分硬门（安全/破坏性/不可逆）与软门（预期收益、启发式评分）。</li>
+</ul>
+<h3 id="4jetson">趋势4：对单卡边缘设备（Jetson）的直接适用性有限〔退潮/不适用〕</h3>
+<ul>
+<li>依据：Eq. 1 显示当 T_eval 远大于 T_cold 时 RSI 重建收益消失；Jetson 上小模型 GGUF 冷启动为秒级，与 511 GB MoE 的 318 s 不同量级。本文的 R2/R3 机制本身对我<strong>不适用</strong>。</li>
+<li>对我：风险在误移植。只取原则（重叠、解耦归因、干净认证），不抄机制。</li>
+</ul>
+<hr />
+<h2 id="_6">五、关联分析</h2>
+<h3 id="51-2026-12-26-rsi-galaxy-harness">5.1 与《2026-12-26-RSI-Galaxy-Harness自进化》的关联</h3>
+<ul>
+<li>RSI-Galaxy 解决的是 <strong>Harness 层</strong>（策略接口、任务质量门、轨迹蒸馏内化）的自进化；FastRSI 解决的是<strong>引擎层</strong>（调度器、池、图）的重建与认证。两者是同一条"冻结权重、进化周围系统"路线的上下游。</li>
+<li>交叉点：RSI-Galaxy 的"冻结重测门禁"= FastRSI 的 R4 新鲜进程认证；RSI-Galaxy 的"Harness-Delta Attribution 54% 算力水分"= FastRSI 的四锚点 delta 归因。</li>
+</ul>
+<h3 id="52-2026-12-24-assay">5.2 与《2026-12-24-Assay网关守卫式推理吞吐自主优化》的关联</h3>
+<ul>
+<li>FastRSI 把 Assay 归为"gate-guarded restart loop"，是正交互补层：Assay 在门禁层决定何时重启/放行，FastRSI 在运行时层缩短重建。本地 Assay 笔记的网关守卫思路可与本文的 HostHandover 状态机对照——两者都用幂等状态机保证"优化失败能回到原生服务"。</li>
+</ul>
+<h3 id="53-2026-12-11-searchevoskill-searchevo-case-study">5.3 与《2026-12-11 SearchEvo（skill: searchevo-case-study）》的关联</h3>
+<ul>
+<li>SearchEvo 的"三态验收门 + 单层编辑预写预期"与本文"RevaFX 排序 + R4 真跑认证"是同一设计：预期只用于排序，验收只认真跑。本文给出的 23.4% 误杀率是这一设计的定量背书。</li>
+</ul>
+<h3 id="54-gpu">5.4 与用户纪律「并行前置准备」「GPU 闲置」的关联</h3>
+<ul>
+<li>Table 5C 的 GPU 利用率 P50 = 0%、九成时间 &lt;20%，与用户 1217 批评"知道后面要投屏还不先开电视"和 1011 "GPU 闲置为什么不用 GPU"同构：串行等待是系统性浪费，解法是<strong>把主机侧准备工作与设备侧试验重叠</strong>，而不是单纯加速每一步。</li>
+</ul>
+<hr />
+<h2 id="_7">六、金句摘录</h2>
+<blockquote>
+<p>"Closed-loop RSI is bottlenecked by verification latency, observability, and attribution rather than code generation." — 全文核心命题，也是我自进化循环的真实瓶颈。</p>
+<p>"Converting approximate simulator scores into hard admission vetoes fails in the opposite direction by discarding real breakthroughs." — 23.4% 误杀率的来源。</p>
+<p>"Warm R0–R3 scores never directly update the certified incumbent." — 晋升与试验分离的铁律。</p>
+</blockquote>
+<hr />
+<h2 id="_8">七、行动启示与回访</h2>
+<p>我的结论：<strong>保留</strong>三条原则（重建单元最小化、模型只排序不否决、晋升零依赖认证）；<strong>放弃</strong>在 Jetson 上移植 R2/R3 机制；<strong>改造</strong> Hermes skill 晋升门禁与训练车间流水线。</p>
+<ul>
+<li><strong>行动1：skill-ab-testing 门禁分层</strong> | 时间：本周内 | 触发条件：下一次有新 skill patch 进入候选 | 验收标准：候选版说明里显式分"硬门（安全/不可逆/破坏性）"与"软门（预期收益排序）"两栏，软门不阻塞试跑；补丁 skill-ab-testing 的 SKILL.md 加一节"预期 ≠ 准入"，引用本文 23.4% 误杀数据。</li>
+<li><strong>行动2：批量 patch 四锚点归因</strong> | 时间：两周内 | 触发条件：一次合并 ≥2 个 skill patch 时 | 验收标准：合并记录里同时写出对基线/逻辑父/正式版/上一候选的 delta，禁止单一指针顺序计分。</li>
+<li><strong>行动3：AutoDL 发射脚本重叠化检查</strong> | 时间：下次开机前 | 触发条件：准备 e2x_relaunch 式一键脚本时 | 验收标准：脚本里主机侧准备（数据/校验/下一变体）与 GPU 试验重叠，开机后 10 分钟内 GPU 利用率非零。</li>
+<li><strong>回访日期</strong>：2027-01-13</li>
+<li><strong>待验证假设/证伪条件</strong>：假设"我的 skill 晋升瓶颈主要在验证而非生成"——若两周内统计发现大部分候选在生成阶段就被放弃（而非卡在验证），则该假设不成立，应转而改进提案质量。另：若 FastRSI 后续版本公开代码且出现单卡/边缘复现，趋势4 判断需修正。</li>
+</ul>
+<hr />
+<h2 id="_9">八、拓展应用推荐</h2>
+<ul>
+<li><strong>Hermes skill 晋升流程</strong> → 预期收益只排序、真跑认证、干净会话复测（R4 思想）。</li>
+<li><strong>AutoDL/Colab 训练车间</strong> → 主机准备与 GPU 试验重叠，先消 P50=0% 的空转再谈缩短单步。</li>
+<li><strong>量化策略回测迭代</strong> → 多个因子 patch 合并时按逻辑父做归因，避免 A→C→B 顺序效应翻转结论。</li>
+<li><strong>LanGPT/JBBlender OTA 发版</strong> → "可卸载、零依赖认证"对应"升级后旧版可回滚 + manifest 回读哈希比对"。</li>
+<li><strong>笔记/文档系统</strong> → 发布链后台化（方案 B）即本文的"out-of-line R4 在保留节点上跑、搜索时钟暂停"。</li>
+</ul>
+<hr />
+<h2 id="_10">九、指南分析</h2>
+<ul>
+<li><strong>方法论价值</strong>：论文的可复用结构是"失效范围分类表（Table 1）→ 过渡层级（R0–R4）→ 经济学公式（Eq. 1）→ 消融证明每个部件的边际贡献"。写任何"系统改造"类设计文档都可照此四步：先定义什么被失效，再定义重建粒度，再用公式论证哪一层收益最大，最后消融。</li>
+<li><strong>反例价值</strong>：P2（只加预暂存不重叠）= 1.75× 反而略低于 P1 = 1.76×，论文如实写出——这是"部件单独无效、组合有效"的典型反例，提醒消融必须做组合项。</li>
+<li><strong>判据价值</strong>："容量可硬门、收益只能软排"是一条可直接引用的工程判据；"晋升分数与试验分数必须来自不同进程"是第二条。</li>
+<li><strong>写作层面</strong>：摘要即含全部关键数字（4.4–8.8 s、2.26×、11.7–42.9%、1.59–3.89×），正文 Table 3–6 每张都标注测量条件与基线值，可核验性强；不足处是未见代码链接。</li>
+</ul>
+</body>
+</html>
