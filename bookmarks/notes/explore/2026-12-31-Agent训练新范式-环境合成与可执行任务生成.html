@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agent训练新范式-环境合成与可执行任务生成</title>
+
+<meta property="og:title" content="Agent训练新范式-环境合成与可执行任务生成" />
+<meta property="og:type" content="article" />
+<meta property="og:description" content="笔记 | tech-blue" />
+<meta property="og:image" content="https://hpage.top/covers/tech-blue.png" />
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+SC:wght@400..700&family=Noto+Serif+SC:wght@400..700&family=Space+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=DM+Sans:wght@400..700&family=Outfit:wght@400..700&family=Nunito:wght@400..700&family=Merriweather:wght@400..700&family=Playfair+Display:wght@400..700&family=Source+Sans+3:wght@400..700&family=Source+Serif+4:ital,wght@0,400..700;1,400..700&family=Fira+Code:wght@400..600&display=swap');
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Inter', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  line-height: 1.85;
+  font-weight: 450;
+  color: #1e293b;
+  background: #f0f4ff;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.75em;
+  font-weight: 700;
+  color: #1e1b4b;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0.6em;
+}
+
+/* ═══ 标题正式化（2026-08-19）：衬线字体+紧凑字距+适度收紧行高 ═══ */
+h1 {
+  font-family: 'Noto Serif SC', 'Source Serif 4', Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  font-size: 1.6em;
+}
+
+/* ═══ tag 行（2026-08-19）：原首行 #tag 被误解析为 h1，现降级为小号 chips ═══ */
+.tag-line {
+  font-size: 0.78em;
+  line-height: 2.1;
+  margin: 0 0 0.8em 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 10px;
+  background: #f1f0ff;
+  color: #7c3aed;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  font-size: 0.92em;
+  line-height: 1.7;
+  border: 1px solid #7c3aed30;
+}
+
+/* ═══ 生成日期徽标（2026-08-19）：tag 行下方 ═══ */
+.note-date {
+  font-size: 0.75em;
+  color: #1e293b88;
+  margin: -0.4em 0 1.2em 0;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.02em;
+}
+
+h2 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.35em;
+  font-weight: 600;
+  color: #1e1b4b;
+  margin-top: 1.8em;
+  margin-bottom: 0.5em;
+  border-bottom: 1px solid #e0e7ff;
+  padding-bottom: 6px;
+}
+
+h3 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.12em;
+  font-weight: 600;
+  color: #1e1b4bcc;
+  margin-top: 1.4em;
+}
+
+h4 {
+  font-size: 1em;
+  font-weight: 600;
+  color: #1e1b4baa;
+}
+
+a {
+  color: #6d28d9;
+  text-decoration: none;
+  border-bottom: 1px solid #6d28d930;
+  transition: border-color 0.2s;
+}
+
+a:hover {
+  border-bottom-color: #6d28d9;
+}
+
+code {
+  background: #f1f0ff;
+  color: #7c3aed;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+}
+
+pre {
+  background: #1e1b4b;
+  color: #e0e7ff;
+  border: none;
+  padding: 20px 24px;
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.6;
+  font-size: 0.88em;
+  margin: 1.2em 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+blockquote {
+  border-left: 4px solid #7c3aed;
+  margin: 1.2em 0;
+  padding: 12px 20px;
+  color: #1e293bcc;
+  background: #ede9fe;
+  border-radius: 0 6px 6px 0;
+}
+
+/* ═══ 首块引用=元信息块：字号0.75em对齐日期徽标，日期并入末行（2026-08-20）═══ */
+body > blockquote:first-of-type {
+  font-size: 0.75em;
+  font-style: normal;
+  line-height: 1.7;
+  padding: 8px 16px;
+  margin: 0.6em 0 1.2em 0;
+  opacity: 0.92;
+}
+body > blockquote:first-of-type p { margin: 0.15em 0; }
+body > blockquote:first-of-type .meta-date {
+  font-size: 1em;
+  color: #1e293b88;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  letter-spacing: 0.02em;
+  margin: 0.5em 0 0 0;
+}
+
+/* ═══ 有序列表：点缀色序号（Punk微排风）— 数字徽章替代默认数字 ═══ */
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: 2em;
+  margin-bottom: 0.4em;
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #7c3aed;
+  background: #7c3aed18;
+  border-radius: 999px;
+}
+
+/* ═══ checkbox 任务清单：方框可视化（配合 md2html_batch 的 [ ]→checkbox 转换） ═══ */
+input[type="checkbox"] {
+  accent-color: #7c3aed;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.45em;
+  flex-shrink: 0;
+}
+li:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  padding-left: 0;
+  margin-left: 0;
+}
+li:has(> input[type="checkbox"]) input {
+  margin-top: 0.42em;
+}
+
+/* ═══ 图片叙事：图片属于文章叙事的一部分，配呼吸空间 ═══ */
+img {
+  display: block;
+  margin: 1.5em auto;
+  max-width: 100%;
+  border-radius: 8px;
+}
+figure {
+  margin: 1.6em 0;
+}
+
+/* ═══ 代码块 macOS 窗口（Punk微排风）：主题色底 + 红黄绿三点 ═══ */
+pre {
+  position: relative;
+  padding-top: 30px;
+  border-radius: 10px;
+}
+pre::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: 20px 0 0 #febc2e, 40px 0 0 #28c840;
+}
+
+/* ═══ 删除线：失效内容标记（Punk微排） ═══ */
+del {
+  color: #1e293b88;
+  text-decoration-color: #7c3aedaa;
+}
+
+/* ═══ 列表悬挂缩进（修复长文本换行顶格）：适配移动端 + Punk微排序号风 ═══ */
+ul, ol {
+  padding-left: max(1em, min(1.5em, calc((100vw - 320px) * 0.05)));
+}
+li {
+  padding-right: 0.5em;
+  line-height: 1.65;
+}
+li > ul, li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0.3em;
+}
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0 !important;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: max(1.6em, calc((100vw - 320px) * 0.1));
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: clamp(0.7em, 2.5vw, 0.78em);
+  font-weight: 600;
+  color: #7c3aed;
+  background: #7c3aed18;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* ═══ table：样式化（2026-08-14 修复——曾误设 display:none 导致所有笔记表格隐形） ═══ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.4em 0;
+  font-size: 0.92em;
+  line-height: 1.55;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #e0e7ff;
+  border-radius: 6px;
+  font-feature-settings: 'tnum' 1, 'liga' 0;
+}
+th, td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid #e0e7ff;
+  display: table-cell;
+}
+th {
+  background: #ede9fe;
+  font-weight: 600;
+  color: #7c3aed;
+  border-bottom: 2px solid #7c3aed;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #ede9fe80; }
+
+img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 8px 0;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: #e0e7ff;
+  margin: 2.5em 0;
+}
+
+ul, ol {
+  padding-left: 1.6em;
+}
+
+li { margin-bottom: 4px; }
+
+strong { color: #1e1b4b; }
+
+
+
+/* 响应式 */
+@media (max-width: 640px) {
+  body { padding: 20px 16px; }
+  h1 { font-size: 1.45em; }
+  h2 { font-size: 1.2em; }
+  pre { padding: 14px 16px; font-size: 0.82em; }
+}
+
+/* 打印优化 */
+@media print {
+  body { background: white; color: black; max-width: 100%; }
+  pre { border: 1px solid #ddd; box-shadow: none; }
+  a { color: #333; border-bottom: none; }
+}
+</style>
+</head>
+<body><!--HPGATE--><script>(function(){
+"use strict";
+if(location.hostname!=="hpage.top"&&location.hostname!=="www.hpage.top")return;
+var S="25b2c244d2406b3ba7a2d9a885b29392",H="63ff3da78c281ed6a51bd4e525de71a2e46012464e9874ca013b3189cbf63730",I=600000,K="hpgate_v2",TTL=600000,bc=null;
+try{bc=new BroadcastChannel("hpgate_bc")}catch(e){}
+try{localStorage.removeItem(K)}catch(e){}
+function load(){try{var v=JSON.parse(sessionStorage.getItem(K)||"null");if(v&&v.h===H&&typeof v.t==="number"&&Date.now()-v.t<TTL)return v}catch(e){}return null}
+function save(t){try{sessionStorage.setItem(K,JSON.stringify({h:H,t:t}))}catch(e){}}
+function drop(){try{sessionStorage.removeItem(K)}catch(e){}}
+function relock(){drop();location.replace(location.pathname+"?_g="+Date.now())}
+function unlockedState(){
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if(d.q===1){var v=load();if(v){try{bc.postMessage({a:1,h:H,t:v.t})}catch(e){}}}};
+function chk(){
+var v=load();
+if(!v){relock();return}
+fetch(location.pathname+"?_g="+Date.now(),{cache:"no-store"})
+.then(function(r){return r.text()})
+.then(function(t){
+var m=t.match(/H="([0-9a-f]{64})"/);
+if(!m||m[1]!==H)relock();
+}).catch(function(){});
+}
+setInterval(chk,60000);
+window.__hpgateCheck=chk;
+}
+var ok=!!load();
+if(ok){unlockedState();return}
+var st=document.createElement("style");
+st.id="hpgate-style";
+st.textContent="body>*:not(#hpgate){display:none!important}body{overflow:hidden!important;background:#0d1020!important}";
+document.head.appendChild(st);
+var o=null,pw=null,err=null,go=null,pending=null;
+function showGate(){
+pending=null;
+o=document.createElement("div");
+o.id="hpgate";
+o.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 50% 40%,#1b2140 0%,#0d1020 60%,#090b16 100%);font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;";
+o.innerHTML='<div style="width:min(360px,86vw);padding:40px 36px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.5);text-align:center;">'
++'<div style="font-size:34px;margin-bottom:10px;">🔐</div>'
++'<div style="color:#e8eaf6;font-size:17px;font-weight:600;letter-spacing:.5px;margin-bottom:22px;">私有知识库 · 访问验证</div>'
++'<input id="hpgate-pw" type="password" autocomplete="off" placeholder="请输入访问密码" style="width:100%;box-sizing:border-box;padding:12px 14px;font-size:16px;color:#e8eaf6;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:10px;outline:none;" />'
++'<div id="hpgate-err" style="color:#ff8a8a;font-size:13px;height:18px;margin:8px 0 2px;"></div>'
++'<button id="hpgate-go" style="width:100%;padding:12px;font-size:15px;font-weight:600;color:#fff;background:linear-gradient(135deg,#5b6ee8,#7c4de8);border:none;border-radius:10px;cursor:pointer;">进入</button>'
++'</div>';
+(document.body||document.documentElement).appendChild(o);
+pw=o.querySelector("#hpgate-pw");err=o.querySelector("#hpgate-err");go=o.querySelector("#hpgate-go");
+go.addEventListener("click",unlock);
+pw.addEventListener("keydown",function(e){if(e.key==="Enter")unlock()});
+setTimeout(function(){try{pw.focus()}catch(e){}},50);
+}
+function pass(broadcast,adoptT){
+var t=adoptT||Date.now();
+save(t);
+if(broadcast&&bc){try{bc.postMessage({u:1,h:H,t:t})}catch(e){}}
+if(pending){try{clearTimeout(pending)}catch(e){}pending=null}
+if(st){st.remove()}
+if(o){o.remove()}
+unlockedState();
+}
+function unlock(){
+var v=pw.value;
+if(!v)return;
+err.textContent="";
+if(!(window.crypto&&crypto.subtle&&window.TextEncoder)){err.textContent="当前环境不支持安全验证，请用 HTTPS 访问";return}
+crypto.subtle.importKey("raw",new TextEncoder().encode(v),{name:"PBKDF2"},false,["deriveBits"]).then(function(k){
+return crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new TextEncoder().encode(S),iterations:I},k,256);
+}).then(function(d){
+var h=Array.prototype.map.call(new Uint8Array(d),function(b){return("0"+b.toString(16)).slice(-2)}).join("");
+if(h===H)pass(true);
+else{err.textContent="密码不正确，请重试";pw.value="";pw.focus()}
+}).catch(function(){err.textContent="验证失败，请重试"});
+}
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if((d.a===1||d.u===1)&&d.h===H&&typeof d.t==="number"&&Date.now()-d.t<TTL)pass(false,d.t)};
+if(bc){try{bc.postMessage({q:1})}catch(e){}}
+if(bc){pending=setTimeout(showGate,300)}else{showGate()}
+})();
+</script><!--/HPGATE-->
+<h1 id="_1">环境合成与可执行任务生成：从"造题"到"造世界"的三条路线</h1>
+<blockquote>
+<p>探索日期 2026-12-31 | 兴趣等级 L3 | 来源 3 篇 arXiv 原文精读（AutoGym 2609.22592 / SPADE 2608.19197 / EnvCraft 2609.05576）+ AgentGym-RL 2509.08755 摘要 + 搜索结果交叉 | 前序笔记：<code>explore/2026-09-14-Agentic-RL训练配方全景-从单步LLM-RL到长程智能体强化学习.md</code>、<code>explore/2026-12-13-Agent训练新范式-Agent技能库自组织.md</code>、<code>explore/2026-12-16-Agent训练新范式-长程Agent蒸馏-学生种子与事后证据回放.md</code>、<code>explore/2026-07-21-LLM自进化为何崩溃-*</code></p>
+<p>本笔记性质：补齐"Agent训练新范式"系列的供给侧空白。前 5 篇（互检奖励 / 级联路由 / TTRL / 技能库自组织 / 长程蒸馏）全部讨论<strong>训练算法</strong>侧，本篇讨论<strong>训练环境从哪来</strong>——Agentic RL 的瓶颈已从学习算法转移到 gym（任务 + 可执行环境 + 验证器）的供给。不复述 RL 算法内容。</p>
+
+<p class="meta-date">生成日期 2026-12-31</p></blockquote>
+<h2 id="_2">摘要</h2>
+<p>2026 下半年环境合成形成了三条清晰路线：(1) <strong>AutoGym</strong>（Amazon AGI）把生成顺序反转——先写"蓝图"（有效解空间 + 环境需求 + 验证标准）再实例化环境，用显式生成参数（拓扑 / 交互深度 / 能力轴 / 隐晦度 / 干扰项）控制真实难度，单任务成本从专家 $500–1000 降到 $2–5；(2) <strong>SPADE</strong>（UW/Stanford/CMU/MIT）让 Environment Designer 本身可训练——用"有提示 vs 无提示的回报差"（hint-based regret）作为设计器奖励，环境分布随 Reasoning Agent 能力前沿共进化，30B-A3B 上比最强固定环境基线 +5.3；(3) <strong>EnvCraft</strong>（HIT/北大/华为）面向系统级 Claw-like Agent——沙箱工作区 + 九种交互原型 + 双层依赖图随机游走生成工具链再逆向出用户意图，139 环境 / 19,777 任务，Qwen3-8B 在 PinchBench 12.94→24.85 且 token 成本降 35%。三篇共同结论：<strong>单次合成的"表面难度"是假的，可解性与可验证性必须是构造约束而非事后检查</strong>。</p>
+<hr />
+<h2 id="4">核心发现（4 个）</h2>
+<h3 id="1-llm">1. 生成顺序反转：蓝图优先让"可解"成为构造前提，而不是事后 LLM 裁定</h3>
+<p>AutoGym 对单次合成（single-pass synthesis）的两个判词：</p>
+<ul>
+<li><strong>难度是化妆性的（cosmetic）</strong>——同等能力的模型面对措辞繁复的任务照样能解，因为难度来自文本表面而非可执行世界的结构</li>
+<li><strong>正确性只能事后裁定</strong>——没有显式解规范，就得靠人工标注或 LLM judge，而后者有位置偏差 / 冗长偏差 / 自偏好偏差</li>
+</ul>
+<p>AutoGym 的流水线六阶段：蓝图初始化 → 蓝图构建（带修订循环）→ 环境实例化 → 标准答案与验证器组装 → 评测（agent 只见任务/环境/工具）→ 失败分析（能力缺口反馈回参数）。验证器是分阶段 judge 管线，但 ground truth 从状态定义计算，"推导答案"与"执行答案"<strong>按构造一致</strong>。</p>
+<p>实证对比（Table，Claude Opus 4.6 vs gpt-oss-120b 按 hard/medium/easy 分带）：</p>
+<pre><code>Gym 来源                          Opus 4.6  H / M / E     gpt-oss-120b  H / M / E
+人工专家 300 题                   21.5 / 12.4 / 66.1       40.0 / 20.0 / 40.0
+Agent World Model 217 题          4.0 /  6.0 / 90.0        9.0 / 13.0 / 78.0
+AutoGym C1 (低难度) 297 题        10.0 / 34.7 / 55.3       33.4 / 40.5 / 26.1
+AutoGym C2 (中高难度) 280 题      39.0 / 10.0 / 51.0       70.0 / 17.0 / 13.0
+</code></pre>
+<p>关键读法：AWM 这类"先造环境再想任务"的管线，对 gpt-oss-120b 吐出 78% 简单题——<strong>环境数量 ≠ 难度覆盖</strong>。AutoGym 只调三个参数（拓扑档位权重 / 隐晦度梯度 / 干扰项构成）就能把 hard 占比从 33% 推到 70%，领域和工具接口不变。</p>
+<h3 id="2-030-080">2. 主动课程合成：成功率带 [0.30, 0.80] 之外的维度才调整，且参数更新有界</h3>
+<p>AutoGym 3.6 节的闭环规则值得直接抄：</p>
+<ul>
+<li>目标模型多次 rollout → 按能力维度聚合成功率 → 轨迹分析识别<strong>重复失败模式</strong>，同时单独检查<strong>评测缺陷</strong>（区分"模型不会"和"题出错了"）</li>
+<li>某维度成功率 <strong>&lt; 0.30 → 视为过难，放宽</strong>；<strong>&gt; 0.80 → 加强</strong></li>
+<li>更新幅度有界（bounded updates）防震荡；循环到性能稳定或迭代上限</li>
+</ul>
+<p>失败驱动实例：对 gpt-oss-120b 轨迹做失败分析发现时间推理（相对日期）是短板 → 校准权重 + 干扰项模式 → 产出 92 题的时间推理专项 gym。附录 G：失败分析识别出指令遵循问题（格式合规 / 约束遵守 / 冗长）→ 课程生成 600 道针对性任务 → 8B 模型 RL 500 步持续上升，证明生成任务给出的是"强且非退化"的训练信号。</p>
+<p>成本（附录 F）：单任务 $2–5（中档模型）/ 15.6 分钟，对比专家 $500–1000 / 1–1.5 小时——两个数量级成本下降 + ~100× 墙钟加速。100 题规模 gym：$100–150 / 54 分钟 vs $25K–50K / 2–4 周。</p>
+<h3 id="3-spade-hint-based-regret-35">3. SPADE：设计器用 hint-based regret 自训练，静态池只恢复 35% 增益</h3>
+<p>SPADE 把同一 LLM 分两个角色（角色 system prompt 不同、参数共享）：Environment Designer 写出 Gym 式 <code>reset()/step()</code> 的完整 Python 环境（状态转移 + 奖励函数 + 验证代码都在 <code>step()</code> 里），Reasoning Agent 在其中学习。</p>
+<p><strong>设计器奖励 = hint-based regret</strong>：</p>
+<pre><code>r_D(e) = r̄_A(e | h) − r̄_A(e)
+  h    = 设计器附带的一段&quot;特权提示&quot;（关键洞察/策略草图/关键结构观察，禁泄露答案）
+  r̄_A  = Reasoning Agent 在 G 次新鲜 rollout 上的平均回报
+三个区域：
+  高 regret               → 学习前沿（有提示能解、无提示不能解）← 设计器该瞄准的
+  低 regret + 高回报       → 已掌握
+  低 regret + 低回报(带提示) → 不可解，应丢弃
+</code></pre>
+<p>这是 PAIRED minimax regret 的无对抗者实现——"带提示的 Reasoning Agent"充当上界策略。与纯对抗（可造不可解题）/ 纯合作（可刷回报不教东西）相比，是受约束的竞争动态。hint 生成 prompt 要求给关键洞察和答案格式但禁给精确答案；hint 不需标注。</p>
+<p><strong>两个关键组件消融（Qwen3-30B-A3B，八基准均值）</strong>：</p>
+<pre><code>未训练 base                              50.2
+去 ED 训练 + 去环境记忆（纯自生成）         40.5  ← 比不训还低 9.7 分
+静态 GPT-5.5 离线池（有语料锚定，无记忆）   53.0  ← 只恢复 SPADE 增益的 ~35%，代码不涨
+完整 SPADE                               58.3  ← +8.1
+</code></pre>
+<p>去记忆 / 去语料的变体<strong>早峰后衰</strong>（步 111 附近达峰后回落），完整 SPADE 在训练后期（400 步）仍最强。设计器奖励换 EMA 学习潜势信号则明显更差。</p>
+<p>主结果：vs 最强固定环境基线 +5.3（30B-A3B）、4B/8B 分别 +5.2/+5.7；工具使用 BFCL v4 多轮 +10.3(4B)/+5.7(30B)、ACEBench-Agent +13.9。训练配方：GRPO，400 rollouts × 24 环境，设计器每 k 个 rollout 重生成环境集且更新延迟 k（games k=4，tool-use k=8）；每个环境无提示玩 16k 次、带提示 16 次，regret 取同重生成步的差；语料锚定在 15k 文档数学/科学语料（games）或代码语料（tool）；奖励按环境归一化；游戏设置额外加"平顶难度锚"（胜率落在目标带才给分）+ regret 下限。</p>
+<p>工具环境额外两道验证：确定性 reset 门（多种子下跑遍所有成功标准）+ LLM 检查每个成功标准都可由某工具达成。</p>
+<blockquote>
+<p>作者自陈限制：设计器造不出比基座在上下文里能表达的更复杂的环境（"invisible leash"），复杂度随模型规模与生成预算增长。</p>
+</blockquote>
+<h3 id="4-envcraft-claw-like-agent">4. EnvCraft：系统级 Claw-like Agent 需要"工作区"而非"工具端点"，增益主要来自内置系统工具</h3>
+<p>EnvCraft 对现有合成环境的批评：全部局限于应用层通用工具调用端点，撑不起 OpenClaw / NanoClaw / Hermes-Agent 这类跨环境执行、有状态工作区、异步任务循环的系统级 harness。</p>
+<p>形式化：</p>
+<pre><code>环境 E = ⟨D_doc, I_tool, S, T⟩
+  D_doc  环境文档（全局规则/约束/安全边界）
+  I_tool 工具接口（名称/参数/描述）
+  S      持久可观测状态 = {s_data 数据态, s_runtime 运行时会话}
+  T      沙箱转移函数 S_t × I_tool → S_{t+1} × O_{t+1}
+数据点 P = ⟨Q, S_0, V_script⟩
+  Q 用户查询 / S_0 初始状态 / V_script 审计 S_0→S_n 的验证脚本 → 确定性奖励
+</code></pre>
+<p>合成两引擎：</p>
+<ul>
+<li><strong>环境合成</strong>：83 个场景种子（41 通用 + 42 Claw 专用）→ LLM 扩写成环境规范与工具接口 → 九种交互原型（控制流 + 状态管理模式的设计契约，配参考实现）→ 沙箱隔离的可执行环境</li>
+<li><strong>数据生成（拓扑感知采样）</strong>：先建环境内 + 跨环境的工具依赖双层有向图 → 加权随机游走得工具链作"硬执行骨架" → LLM <strong>逆向工程</strong>多轮用户意图（用户指定的值显式写出，工具派生的值只抽象引用、永不泄露真值）+ 同时生成检查执行后工作区状态的确定性验证脚本；验证脚本最多 2 次自动修复，仍无效则丢弃</li>
+</ul>
+<p>结果（Qwen3-8B）：PinchBench 12.94→24.85（+11.91），Claw-Eval 44.06→55.42（+11.36），每任务 token 成本最多降 35%；Qwen3-32B +6.59/+2.43，Qwen3.5-9B +4.85/+4.08；迁移到不相交的 BFCL-v3 / τ²-bench 仍正增益。消融：仅用通用工具数据只涨 +1.57/+1.74；Claw 环境消融链 基础 14.96 → 加内置系统级工具 24.02（主贡献）→ 再加并行 skill 共合成 24.33（小而稳定的补充）。</p>
+<blockquote>
+<p><strong>内置系统工具是主学习信号，合成 skill 只是辅助</strong>——这与 12-13 技能库自组织笔记形成对照：先有可执行的执行接口，skill 库的价值才能体现。</p>
+</blockquote>
+<hr />
+<h2 id="_3">关键概念</h2>
+<pre><code>Gym 三件套      任务规范 + 可执行环境 + 验证器       (AutoGym 定义)
+蓝图优先        解空间/环境需求/验证标准 → 再实例化    (AutoGym)
+生成参数        拓扑 / 交互深度 / 能力轴 / 隐晦度 / 干扰项
+Code-as-Env     reset()/step() 的完整 MDP 程序，单轮/多轮统一接口 (SPADE)
+Hint-based regret  r̄(e|h) − r̄(e)，三区域判别           (SPADE)
+环境记忆        带 regret 分数与 skill 标签的历史环境缓冲，每轮抽高 regret 种子
+语料锚定        设计器 grounded 在预训练语料采样文档上，防止信息对称自博弈退化
+交互原型        九种控制流+状态管理契约                 (EnvCraft)
+逆向出题        工具链 → 用户意图，工具派生值抽象化     (EnvCraft)
+
+谱系：
+AgentGym(2406.04151, 14 环境 HTTP /createEnv /step /reset)
+  → AgentGym-RL(2509.08755): 免 SFT 直接多轮 RL，ScalingInter-RL 先限交互步数重利用
+    再放大视野重探索，27 任务追平/超商用模型
+  → Agent World Model(2026): 场景/任务/数据/验证四阶段分解，AutoGym 原型来源
+  → EnvScaler / ScaleEnv / EnvFactory(85 env, 拓扑感知采样, BFCLv3 +15%)
+  → AutoGym / SPADE / EnvCraft 三路线分化
+</code></pre>
+<p>三路线的公因子：<strong>验证器从"事后 judge"变成"构造时产物"</strong>。AutoGym 从蓝图推导 ground truth，SPADE 让验证代码随环境共进化，EnvCraft 让验证脚本与用户意图同时生成并自动修复。这与 07-21 自进化崩溃笔记的三角（Proposer / Solver / Verifier）对应——2026 年下半年的进展全在 Verifier 与 Proposer 的耦合方式上，Solver 侧（RL 算法）基本沿用 GRPO。</p>
+<hr />
+<h2 id="skill">与现有工作的关联（含对 Skill / 笔记改进建议）</h2>
+<ul>
+<li><strong>与 09-14 Agentic RL 配方全景</strong>：那篇止于"环境交互成本高"，本篇给出供给侧答案——环境可以合成，但合成管线的质量门禁（蓝图约束 / regret 三区域 / 验证脚本修复）决定了合成环境是训练信号还是噪声。</li>
+<li><strong>与 07-21 自进化崩溃笔记</strong>：那篇的结论"自博弈循环不引入外部信息 → 必然平台化"，在 SPADE 消融里有精确对应——去语料锚定的自生成变体掉到 40.5（比不训练还低 9.7）。语料锚定 = 07-21 说的"主动信息获取"，环境记忆 = 容量增长。SPADE 的 hint-based regret 则是三角里 Verifier 与 Proposer 共享参数的特例，靠 hint 充当"临时外部信息"避免合谋。</li>
+<li><strong>与 12-13 技能库自组织</strong>：EnvCraft 消融（内置工具 14.96→24.02 主贡献，skill 共合成 +0.31）给技能库路线一个量化定位——skill 是锦上添花，可执行接口才是雪中送炭。</li>
+<li><strong>与 12-16 CARE-OPD</strong>：那篇的"事后证据回放分配"与本篇 AutoGym 的"失败分析反馈参数"同构——都用<strong>执行结局</strong>给上游（回放 turn / 生成参数）定价。</li>
+<li><strong>P1 — 对 <code>auto-learner</code> / sniff 引擎自身</strong>：sniff-interests.md 是一个<strong>冻结生成器</strong>（SPADE 消融里的"静态池"）。SPADE 数字说明静态池只恢复 35% 增益且早峰后衰——对应到 sniff 系统就是"关键词必须保持新鲜"（用户 05-24 原话）的论文级佐证。可迁移的最小动作：staging 候选词进表时，优先补<strong>近期笔记 0 覆盖</strong>的词（已在 11-29 铁律里），这相当于"环境记忆抽高 regret 种子"——0 覆盖 = 高 regret。</li>
+<li><strong>P2 — 对 <code>idea-review-gate</code> / 任何"先审后动"流程</strong>：AutoGym 的"蓝图优先 = 验收标准先于实现"是同一原则的工程化版本。可在 idea-review-gate 五查后补一条硬要求：<strong>验收判据写出来再开工</strong>，与 AutoGym"可解性是构造前提"同构。暂不改 skill，下轮碰到实际场景再落。</li>
+<li><strong>P2 — 对 <code>dp5-gpu-training-pipeline</code> / 本地训练路线</strong>：三篇全部 8B–32B 级、单节点到 4 节点，说明环境合成的 RL 在本地/Colab 不可行（SPADE 每 env 32 次 rollout 估 regret + 400×24 规模）。但<strong>合成环境本身</strong>（AutoGym 蓝图流水线 / EnvCraft 拓扑采样）是纯 LLM 调用，可离线批量生成后供他机训练——这是本地能做的部分。</li>
+</ul>
+<h2 id="actionable-insights">Actionable Insights</h2>
+<ol>
+<li><strong>环境合成选型铁律</strong>：需要可控难度与可靠验证 → AutoGym（蓝图优先 + 生成参数）；需要训练分布随模型能力漂移 → SPADE（regret 共进化，代价是每环境 2×16 次 rollout 估 regret）；目标是系统级 / 有状态工作区 Agent → EnvCraft（交互原型 + 拓扑采样 + 逆向出题）。三者不互斥：AutoGym 蓝图可做 SPADE 设计器的输出规范。</li>
+<li><strong>合成环境的质量门禁四条</strong>：(a) 解/验证标准先于环境实例化；(b) 验证器确定性、从状态定义计算，LLM judge 只做补充；(c) 验证脚本允许 ≤2 次自动修复后丢弃；(d) 工具派生值在用户意图中抽象化，防答案泄露。</li>
+<li><strong>难度控制看能力维度成功率而非平均分</strong>：&lt;0.30 放宽、&gt;0.80 加强、中间不动，更新有界。失败分析时把"评测缺陷"和"模型不会"分流，否则会把坏题当难点去加码。</li>
+<li><strong>自生成训练数据必须锚定外部语料 + 保留历史记忆</strong>：SPADE 消融两者去一都早峰后衰，去俩直接负增益。任何"模型自己出题自己练"的管线（含本机 sniff / evolver）都要检查这两项是否存在。</li>
+</ol>
+<h2 id="_4">关键风险与盲点</h2>
+<ul>
+<li><strong>接口真实度是 AutoGym 自认最弱维度</strong>（认证得分 78.0，环境真实度 86.0）——工具 mocking 层与部署接口有差距，干扰项偶有不自然；作者归因于与生产 API 耦合不够紧而非框架限制。（官方自报）</li>
+<li><strong>SPADE 的 invisible leash</strong>：设计器复杂度被基座上下文表达能力封顶，"开放式自我改进"措辞需打折——它改进的是环境分布而非学习规则（优化器仍是人写的 GRPO），且无课程最优性证明。（作者自陈）</li>
+<li><strong>regret 估计成本</strong>：每环境 32 次 rollout 只是估价，hint 质量本身未标注——小模型上 hint 会误导使 regret 为负（作者观察到 4B/8B 现象）。（官方）</li>
+<li><strong>EnvCraft 的九原型覆盖偏差</strong>：预定义交互原型 + 拓扑采样可能欠表达设计模式之外的流程；LLM 生成的规范 / 依赖图 / 验证脚本的错误会跨阶段传播。（作者自陈）</li>
+<li><strong>合成环境上的增益 ≠ 真实环境增益</strong>：EnvCraft 迁移到 BFCL-v3 / τ² 仍正增益是正面证据，但 PinchBench / Claw-Eval 本身是 2026 新基准，饱和与污染风险未评估。（本笔记判断）</li>
+<li><strong>AWM 90% 简单题数据来自 AutoGym 论文自己的对比表</strong>，存在竞品对比偏向可能；但"环境数量≠难度覆盖"的结论与 SPADE 对固定池的批评一致，可信度中上。（社区/竞品数据）</li>
+</ul>
+<h2 id="_5">一页速查</h2>
+<blockquote>
+<p><strong>问题</strong>：Agentic RL 瓶颈 = gym 供给（任务+可执行环境+验证器）；单次合成难度是化妆性的，正确性靠不可靠 LLM judge。<br />
+<strong>AutoGym</strong>：蓝图优先（解空间/环境需求/验证标准先行）+ 生成参数（拓扑/深度/能力轴/隐晦度/干扰项）+ 主动课程（&lt;0.30 放宽 &gt;0.80 加强）；$2–5/任务，100× 加速；C2 配置对 gpt-oss-120b 70% hard vs AWM 9%。<br />
+<strong>SPADE</strong>：设计器用 hint-based regret = r̄(e|h) − r̄(e) 自训练，三区域（前沿/掌握/不可解）；语料锚定 + 环境记忆缺一早峰后衰，去俩 −9.7；30B-A3B +8.1 vs base，+5.3 vs 最强固定池；BFCL v4 +5.7，ACEBench +13.9。<br />
+<strong>EnvCraft</strong>：E=⟨D,I,S,T⟩ 工作区级环境；九交互原型；双层依赖图随机游走→工具链→逆向用户意图+验证脚本（≤2 次修复）；139 env/19,777 任务；Qwen3-8B PinchBench +11.91、token −35%；内置系统工具是主贡献（14.96→24.02），skill 共合成 +0.31。<br />
+<strong>公因子</strong>：验证器从事后 judge 变成构造时产物。<br />
+<strong>门禁四条</strong>：验收先于实现 / 验证确定性 / 验证可修复可丢弃 / 工具派生值抽象化。</p>
+</blockquote>
+<h2 id="_6">待深入</h2>
+<ul>
+<li>Agent World Model（Wang et al. 2026）四阶段分解的具体验证机制——AutoGym 说它"直接启发原型"但没给 AWM 的失败细节</li>
+<li>SPADE 附录 E 的均衡分析（每个纯纳什均衡 → 所有有效环境上 hint-free 最优）的前提假设有多理想化</li>
+<li>EnvCraft 九种交互原型清单（SM）——是否能直接映射到 Hermes 的 cron / skill / tool 调用模式</li>
+<li>AgentGym-RL 的 ScalingInter-RL（先限交互步数再放视野）与 SPADE k 延迟更新的关系——两者都是"课程节奏"参数</li>
+</ul>
+<h2 id="_7">来源列表</h2>
+<ul>
+<li>AutoGym: Blueprint-First Generation of Verifiable Agent Gyms（Amazon AGI，NeurIPS 2026 Verify-Agents Workshop）— https://arxiv.org/abs/2609.22592 — 全文精读（§1–3、§4.1–4.2、附录 F/G）</li>
+<li>SPADE: Self-Play in Adaptive Synthetic Executable Environments（UW/Stanford/Northeastern/CMU/MIT/NUS/SNU/Stevens/UChicago）— https://arxiv.org/abs/2608.19197 — 全文精读（§1、§4.1–4.3、§5 训练设置、§7 消融、限制）— 代码 https://github.com/spade-rl/spade</li>
+<li>EnvCraft: Synthesizing Executable Environments in Agentic RL for Claw-like Agent（HIT SCIR / 北大 / 华为 / 清华）— https://arxiv.org/abs/2609.05576 — 精读 §1–3、§5 结果、附录 D.7 消融 — 代码 https://github.com/zeng-yirong/EnvCraft</li>
+<li>AgentGym-RL: Training LLM Agents for Long-Horizon Decision Making through Multi-Turn RL — https://arxiv.org/abs/2509.08755 — 摘要级</li>
+<li>AgentGym 原版环境表（14 环境 HTTP 接口）— https://agentgym.github.io — 页面摘要</li>
+<li>AgenticRLEnvironments 环境汇总表 — https://www.agenticrlenvironments.com/guide/agent-rl-environments-table — 仅作 R2E-Gym / AgentGym 条目交叉核对</li>
+<li>EnvFactory（2605.18703）/ AgentMercury（2608.20634）/ CoworkEnv（2610.24960）/ Gym-Anything（2604.06126）— 仅搜索摘要，未精读</li>
+</ul>
+</body>
+</html>
