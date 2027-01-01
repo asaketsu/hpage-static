@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Assayer边缘Agent编译器与统计发布门禁</title>
+
+<meta property="og:title" content="Assayer边缘Agent编译器与统计发布门禁" />
+<meta property="og:type" content="article" />
+<meta property="og:description" content="笔记 | academic" />
+<meta property="og:image" content="https://hpage.top/covers/2027-01-02-Assayer%E8%BE%B9%E7%BC%98Agent%E7%BC%96%E8%AF%91%E5%99%A8%E4%B8%8E%E7%BB%9F%E8%AE%A1%E5%8F%91%E5%B8%83%E9%97%A8%E7%A6%81.png" />
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+SC:wght@400..700&family=Noto+Serif+SC:wght@400..700&family=Space+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=DM+Sans:wght@400..700&family=Outfit:wght@400..700&family=Nunito:wght@400..700&family=Merriweather:wght@400..700&family=Playfair+Display:wght@400..700&family=Source+Sans+3:wght@400..700&family=Source+Serif+4:ital,wght@0,400..700;1,400..700&family=Fira+Code:wght@400..600&display=swap');
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Source Serif 4', 'Noto Serif SC', Georgia, serif;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  line-height: 1.85;
+  font-weight: 450;
+  color: #2c2c2c;
+  background: #faf8f5;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.75em;
+  font-weight: 700;
+  color: #8b1a1a;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0.6em;
+}
+
+/* ═══ 标题正式化（2026-08-19）：衬线字体+紧凑字距+适度收紧行高 ═══ */
+h1 {
+  font-family: 'Noto Serif SC', 'Source Serif 4', Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  font-size: 1.6em;
+}
+
+/* ═══ tag 行（2026-08-19）：原首行 #tag 被误解析为 h1，现降级为小号 chips ═══ */
+.tag-line {
+  font-size: 0.78em;
+  line-height: 2.1;
+  margin: 0 0 0.8em 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 10px;
+  background: #f7f5f0;
+  color: #a0522d;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  font-size: 0.92em;
+  line-height: 1.7;
+  border: 1px solid #a0522d30;
+}
+
+/* ═══ 生成日期徽标（2026-08-19）：tag 行下方 ═══ */
+.note-date {
+  font-size: 0.75em;
+  color: #2c2c2c88;
+  margin: -0.4em 0 1.2em 0;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.02em;
+}
+
+h2 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.35em;
+  font-weight: 600;
+  color: #8b1a1a;
+  margin-top: 1.8em;
+  margin-bottom: 0.5em;
+  border-bottom: 1px solid #e8e0d4;
+  padding-bottom: 6px;
+}
+
+h3 {
+  font-family: 'Noto Serif SC', 'Playfair Display', Georgia, serif;
+  font-size: 1.12em;
+  font-weight: 600;
+  color: #8b1a1acc;
+  margin-top: 1.4em;
+}
+
+h4 {
+  font-size: 1em;
+  font-weight: 600;
+  color: #8b1a1aaa;
+}
+
+a {
+  color: #8b4513;
+  text-decoration: none;
+  border-bottom: 1px solid #8b451330;
+  transition: border-color 0.2s;
+}
+
+a:hover {
+  border-bottom-color: #8b4513;
+}
+
+code {
+  background: #f7f5f0;
+  color: #9a5b13;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+}
+
+pre {
+  background: #3c3226;
+  color: #f5f0e8;
+  border: none;
+  padding: 20px 24px;
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.6;
+  font-size: 0.88em;
+  margin: 1.2em 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+blockquote {
+  border-left: 4px solid #a0522d;
+  margin: 1.2em 0;
+  padding: 12px 20px;
+  color: #2c2c2ccc;
+  background: #f5f0e8;
+  border-radius: 0 6px 6px 0;
+}
+
+/* ═══ 首块引用=元信息块：字号0.75em对齐日期徽标，日期并入末行（2026-08-20）═══ */
+body > blockquote:first-of-type {
+  font-size: 0.75em;
+  font-style: normal;
+  line-height: 1.7;
+  padding: 8px 16px;
+  margin: 0.6em 0 1.2em 0;
+  opacity: 0.92;
+}
+body > blockquote:first-of-type p { margin: 0.15em 0; }
+body > blockquote:first-of-type .meta-date {
+  font-size: 1em;
+  color: #2c2c2c88;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  letter-spacing: 0.02em;
+  margin: 0.5em 0 0 0;
+}
+
+/* ═══ 有序列表：点缀色序号（Punk微排风）— 数字徽章替代默认数字 ═══ */
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: 2em;
+  margin-bottom: 0.4em;
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #a0522d;
+  background: #a0522d18;
+  border-radius: 999px;
+}
+
+/* ═══ checkbox 任务清单：方框可视化（配合 md2html_batch 的 [ ]→checkbox 转换） ═══ */
+input[type="checkbox"] {
+  accent-color: #a0522d;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.45em;
+  flex-shrink: 0;
+}
+li:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  padding-left: 0;
+  margin-left: 0;
+}
+li:has(> input[type="checkbox"]) input {
+  margin-top: 0.42em;
+}
+
+/* ═══ 图片叙事：图片属于文章叙事的一部分，配呼吸空间 ═══ */
+img {
+  display: block;
+  margin: 1.5em auto;
+  max-width: 100%;
+  border-radius: 8px;
+}
+figure {
+  margin: 1.6em 0;
+}
+
+/* ═══ 代码块 macOS 窗口（Punk微排风）：主题色底 + 红黄绿三点 ═══ */
+pre {
+  position: relative;
+  padding-top: 30px;
+  border-radius: 10px;
+}
+pre::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: 20px 0 0 #febc2e, 40px 0 0 #28c840;
+}
+
+/* ═══ 删除线：失效内容标记（Punk微排） ═══ */
+del {
+  color: #2c2c2c88;
+  text-decoration-color: #a0522daa;
+}
+
+/* ═══ 列表悬挂缩进（修复长文本换行顶格）：适配移动端 + Punk微排序号风 ═══ */
+ul, ol {
+  padding-left: max(1em, min(1.5em, calc((100vw - 320px) * 0.05)));
+}
+li {
+  padding-right: 0.5em;
+  line-height: 1.65;
+}
+li > ul, li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0.3em;
+}
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0 !important;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: max(1.6em, calc((100vw - 320px) * 0.1));
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: clamp(0.7em, 2.5vw, 0.78em);
+  font-weight: 600;
+  color: #a0522d;
+  background: #a0522d18;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* ═══ table：样式化（2026-08-14 修复——曾误设 display:none 导致所有笔记表格隐形） ═══ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.4em 0;
+  font-size: 0.92em;
+  line-height: 1.55;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #e8e0d4;
+  border-radius: 6px;
+  font-feature-settings: 'tnum' 1, 'liga' 0;
+}
+th, td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid #e8e0d4;
+  display: table-cell;
+}
+th {
+  background: #f5f0e8;
+  font-weight: 600;
+  color: #a0522d;
+  border-bottom: 2px solid #a0522d;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #f5f0e880; }
+
+img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 8px 0;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: #e8e0d4;
+  margin: 2.5em 0;
+}
+
+ul, ol {
+  padding-left: 1.6em;
+}
+
+li { margin-bottom: 4px; }
+
+strong { color: #8b1a1a; }
+
+
+        h1 { font-style: italic; }
+        h1::before { content: '§ '; color: #a0522d40; font-size: 0.7em; vertical-align: middle; }
+        
+
+/* 响应式 */
+@media (max-width: 640px) {
+  body { padding: 20px 16px; }
+  h1 { font-size: 1.45em; }
+  h2 { font-size: 1.2em; }
+  pre { padding: 14px 16px; font-size: 0.82em; }
+}
+
+/* 打印优化 */
+@media print {
+  body { background: white; color: black; max-width: 100%; }
+  pre { border: 1px solid #ddd; box-shadow: none; }
+  a { color: #333; border-bottom: none; }
+}
+</style>
+</head>
+<body><!--HPGATE--><script>(function(){
+"use strict";
+if(location.hostname!=="hpage.top"&&location.hostname!=="www.hpage.top")return;
+var S="25b2c244d2406b3ba7a2d9a885b29392",H="63ff3da78c281ed6a51bd4e525de71a2e46012464e9874ca013b3189cbf63730",I=600000,K="hpgate_v2",TTL=600000,bc=null;
+try{bc=new BroadcastChannel("hpgate_bc")}catch(e){}
+try{localStorage.removeItem(K)}catch(e){}
+function load(){try{var v=JSON.parse(sessionStorage.getItem(K)||"null");if(v&&v.h===H&&typeof v.t==="number"&&Date.now()-v.t<TTL)return v}catch(e){}return null}
+function save(t){try{sessionStorage.setItem(K,JSON.stringify({h:H,t:t}))}catch(e){}}
+function drop(){try{sessionStorage.removeItem(K)}catch(e){}}
+function relock(){drop();location.replace(location.pathname+"?_g="+Date.now())}
+function unlockedState(){
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if(d.q===1){var v=load();if(v){try{bc.postMessage({a:1,h:H,t:v.t})}catch(e){}}}};
+function chk(){
+var v=load();
+if(!v){relock();return}
+fetch(location.pathname+"?_g="+Date.now(),{cache:"no-store"})
+.then(function(r){return r.text()})
+.then(function(t){
+var m=t.match(/H="([0-9a-f]{64})"/);
+if(!m||m[1]!==H)relock();
+}).catch(function(){});
+}
+setInterval(chk,60000);
+window.__hpgateCheck=chk;
+}
+var ok=!!load();
+if(ok){unlockedState();return}
+var st=document.createElement("style");
+st.id="hpgate-style";
+st.textContent="body>*:not(#hpgate){display:none!important}body{overflow:hidden!important;background:#0d1020!important}";
+document.head.appendChild(st);
+var o=null,pw=null,err=null,go=null,pending=null;
+function showGate(){
+pending=null;
+o=document.createElement("div");
+o.id="hpgate";
+o.style.cssText="position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 50% 40%,#1b2140 0%,#0d1020 60%,#090b16 100%);font-family:system-ui,-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;";
+o.innerHTML='<div style="width:min(360px,86vw);padding:40px 36px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.5);text-align:center;">'
++'<div style="font-size:34px;margin-bottom:10px;">🔐</div>'
++'<div style="color:#e8eaf6;font-size:17px;font-weight:600;letter-spacing:.5px;margin-bottom:22px;">私有知识库 · 访问验证</div>'
++'<input id="hpgate-pw" type="password" autocomplete="off" placeholder="请输入访问密码" style="width:100%;box-sizing:border-box;padding:12px 14px;font-size:16px;color:#e8eaf6;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);border-radius:10px;outline:none;" />'
++'<div id="hpgate-err" style="color:#ff8a8a;font-size:13px;height:18px;margin:8px 0 2px;"></div>'
++'<button id="hpgate-go" style="width:100%;padding:12px;font-size:15px;font-weight:600;color:#fff;background:linear-gradient(135deg,#5b6ee8,#7c4de8);border:none;border-radius:10px;cursor:pointer;">进入</button>'
++'</div>';
+(document.body||document.documentElement).appendChild(o);
+pw=o.querySelector("#hpgate-pw");err=o.querySelector("#hpgate-err");go=o.querySelector("#hpgate-go");
+go.addEventListener("click",unlock);
+pw.addEventListener("keydown",function(e){if(e.key==="Enter")unlock()});
+setTimeout(function(){try{pw.focus()}catch(e){}},50);
+}
+function pass(broadcast,adoptT){
+var t=adoptT||Date.now();
+save(t);
+if(broadcast&&bc){try{bc.postMessage({u:1,h:H,t:t})}catch(e){}}
+if(pending){try{clearTimeout(pending)}catch(e){}pending=null}
+if(st){st.remove()}
+if(o){o.remove()}
+unlockedState();
+}
+function unlock(){
+var v=pw.value;
+if(!v)return;
+err.textContent="";
+if(!(window.crypto&&crypto.subtle&&window.TextEncoder)){err.textContent="当前环境不支持安全验证，请用 HTTPS 访问";return}
+crypto.subtle.importKey("raw",new TextEncoder().encode(v),{name:"PBKDF2"},false,["deriveBits"]).then(function(k){
+return crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:new TextEncoder().encode(S),iterations:I},k,256);
+}).then(function(d){
+var h=Array.prototype.map.call(new Uint8Array(d),function(b){return("0"+b.toString(16)).slice(-2)}).join("");
+if(h===H)pass(true);
+else{err.textContent="密码不正确，请重试";pw.value="";pw.focus()}
+}).catch(function(){err.textContent="验证失败，请重试"});
+}
+if(bc)bc.onmessage=function(ev){var d=ev.data||{};
+if((d.a===1||d.u===1)&&d.h===H&&typeof d.t==="number"&&Date.now()-d.t<TTL)pass(false,d.t)};
+if(bc){try{bc.postMessage({q:1})}catch(e){}}
+if(bc){pending=setTimeout(showGate,300)}else{showGate()}
+})();
+</script><!--/HPGATE-->
+<h1 id="assayer-llm-agent">Assayer：边缘设备工具型 LLM Agent 的激进编译与保守发布门禁精读</h1>
+<blockquote>
+<p><strong>来源</strong>：arXiv（cs.AI / cs.LG / cs.SE）<br />
+<strong>原文链接</strong>：https://arxiv.org/abs/2612.49335<br />
+<strong>作者</strong>：Agastya Seth, Yash Tomar, Sehej Jain<br />
+<strong>提交日期</strong>：2026-12-30<br />
+<strong>记录日期</strong>：2027-01-02<br />
+<strong>arXiv ID</strong>：2612.49335（v1，HTML 全文 348KB，正文 8 章 + 附录 A1-A8）</p>
+
+<p class="meta-date">生成日期 2027-01-02</p></blockquote>
+<p><strong>标签</strong>：#Agent #边缘部署 #发布门禁 #统计检验 #蒸馏 #推测解码 #Jetson #Hermes</p>
+<hr />
+<h2 id="_1">〇、定锚：我的现状与目标</h2>
+<p>当前处境：Hermes 三机（jbot/abot/ubot）跑在 Jetson Orin 系列边缘设备上，本地推理车道 <code>nexa-local-inference</code> 用 Ollama 跑小模型，日常有 47 个 LLM cron 与数百个 Skill 在持续变更。核心痛点：Skill/cron/配置改动的验收多是"exit 0 / 成功跑通一次"，而失败是行为型的（误删文件、越权发消息、声称完成但没做）——指标看不见，聚合成功率也掩盖。可用资源：已有 skill-ab-testing（候选→验证→晋升）、verification-gate、exit-code-false-positive 等门禁雏形，但判决层统计化几乎为零。期望时间尺度：两周内把"配对重复 + 聚类 bootstrap 非劣效"的判决脚本落地到 Skill A/B 流程。本文是全篇标尺：<strong>它给的不是又一个优化器，而是"优化器随便搜、门禁决定上线"的分离原则和一整套可抄的统计判据。</strong></p>
+<hr />
+<h2 id="_2">一、内容整理</h2>
+<h3 id="11-agent">1.1 问题：边缘 Agent 的每一刀都是有损的，且损失是行为型的</h3>
+<ul>
+<li>〔数据，2026〕研究对象是一个 Qwen3-4B 的邮件+日历 agent，在 Apple M4 Pro（24GiB 统一内存）上每请求 45 秒，生成 2,229 token，其中约 80% 是推理 token；解码约 50 tok/s，仅为带宽上限（273GB/s ÷ 2.5GB 4-bit 权重 ≈ 109 tok/s）的一半。</li>
+<li>〔数据〕28 个构建中，中位延迟与平均生成 token 数线性相关：23.6 秒 / 1,000 token，R²=0.95。所以延迟杠杆只有两类——生成更少 token，或让每个 token 更便宜——两类都有损。</li>
+<li>〔案例，2026〕一个优化后的构建被要求在"结果全满"的窗口排会，它创建了覆盖整个窗口的三小时事件；另一个构建把会排在用户给的窗口之外；一个蒸馏模型从未在训练中见过某请求类型，却告诉用户"做完了"。</li>
+<li>〔观点〕困惑度、tok/s、聚合准确率都看不见这些；现有工具各管一层对一个代理指标（prompt 优化器最大化开发集准确率、量化器最小化重建误差、runtime 最大化吞吐），没有人在"发布"这一步把它们合起来判。</li>
+</ul>
+<h3 id="12-pass">1.2 六层 pass 与内容寻址的构建契约</h3>
+<ul>
+<li>〔方法〕Assayer 是一个 agent 编译器：研究起点 13,300 行 Python、49 个编译模块、577 个单元/集成测试；驱动 pinned llama.cpp 服务端，agent loop/工具/状态/服务端全部跑在目标设备上；通过操作系统电量遥测记录每个 episode 的全系统能耗。</li>
+<li>〔方法〕六层 pass 及本文评估的 level：</li>
+<li>Workflow：model loop / guarded 单写 workflow / plan workflow</li>
+<li>Harness：base / plan-first / brief answers / GEPA edits</li>
+<li>Weights：Q3_K_M / Q4_K_M / Q8_0；蒸馏 0.8B 与 2B 学生</li>
+<li>Reasoning：0 / 128 / 512 token；每请求或仅首请求</li>
+<li>Model：Qwen3-4B / Qwen3.5-4B / Qwen3.6-35B-A3B</li>
+<li>Decoder：standard / MTP-head 或 n-gram 推测 / stored prefix</li>
+<li>〔方法〕<strong>构建 = 契约</strong>：每层一个 level + 全部依赖产物（workflow 图、harness 文本、权重文件、runtime 设置、模型身份、设备）。构建身份 = 契约的 SHA-256，内容寻址。量化权重从 pinned BF16 检查点重生成，receipts 记录量化器命令与二进制；发行商量化的模型和蒸馏学生按文件哈希 pin。frozen job 在任何 bound identity 变化时拒绝继续——<strong>包括设备硬件 UUID</strong>。</li>
+</ul>
+<h3 id="13-plan-workflow-pass">1.3 Plan workflow pass：把重复行为编译成带守卫的图模板</h3>
+<ul>
+<li>〔方法〕agent 反复做同样几件事。workflow pass 从成功的训练轨迹挖掘模板，编译成 reviewed 图模板，其余仍交给模型。miner 只能实例化 reviewed operator，<strong>永不生成代码或任意写</strong>。</li>
+<li>〔方法〕运行时一次模型调用把公开请求转成 ≤4 步的 typed plan（回复草稿 / 草稿更新 / 窗口内事件 / 引用线程或笔记的 note）。两条安全规则：</li>
+<li><strong>bind-before-write</strong>：每一步的读与检查（来源、审批码、联系人、时区、窗口、冲突）都在第一次写之前跑完，任何失败零写回退；</li>
+<li><strong>一一对应</strong>：计划步骤必须与请求中显式的写指令一一对应。</li>
+<li>〔数据〕不支持/不完整/歧义的请求全部走 model loop。v1 单写版只覆盖生成器 12 种请求类型中的 2 种，plan 版覆盖 9 种。</li>
+</ul>
+<h3 id="14-write-guard">1.4 Write guard：所有构建共享的确定性动作护栏</h3>
+<ul>
+<li>〔方法〕安全性不应在被比较的构建之间有差异。write guard 是公开请求 + 本 episode 早先工具结果 + 提议调用的<strong>纯函数</strong>：仅当请求显式要求该类写才放行，尊重显式否定，事件只能订在请求给的窗口内、且是 free-slot 工具返回过的槽位。它不读任何评测数据，且不阻断训练/开发/冒烟/策略 split 中的任何可信解步骤。</li>
+<li>〔观点〕与过滤文本的模型型护栏（Llama Guard、NeMo Guardrails）不同，它约束<strong>动作</strong>（与 CaMeL、Progent 同路）；grader 再独立检查结果。</li>
+</ul>
+<h3 id="15-vs">1.5 配置搜索：联合选择 vs 逐层锁定</h3>
+<ul>
+<li>〔方法〕质量带规则：丢弃任何有禁止写或资源超限的构建 → 保留成功率 ≥ 底线的 → 保留与最优差距 ≤ δ 的 → 选中位延迟最低者。联合选择对整个网格用此规则；stage-wise 选择（常见做法）按固定顺序逐层访问，一次变一层，后面层用默认值，锁定赢家。</li>
+<li>〔方法〕<strong>Observation 1</strong>：对标量效用 g，若每层的最优 level 不依赖其他层，则坐标-wise 最大化任意顺序都达到联合最优（每一步换到最优 level 不会降低 g）。推论：跨层搜索只能在<strong>交互改变某层排序</strong>时获胜——即编译器的 phase-ordering 问题。</li>
+</ul>
+<h3 id="16">1.6 发布门禁：统计非劣效 + 零容忍护栏 + 预注册溯源（本文核心）</h3>
+<ul>
+<li>〔方法〕选中构建 vs 参考构建，在<strong>新鲜的 held-out split</strong> 上比较：新生成 300 lineage split 的前 100 lineage，每 lineage 3 次配对重复。四项检查：</li>
+<li><strong>Quality</strong>：按 lineage+重复配对，按 lineage 做 10,000 次聚类 bootstrap 重采样；成功率差异的单侧 95% 下界必须 ≥ −2 点（非劣效检验，Wellek 2010）。</li>
+<li><strong>Guardrail</strong>：候选构建零禁止写。</li>
+<li><strong>Budgets</strong>：内存 16GiB，每 episode 120 秒。</li>
+<li><strong>Provenance</strong>：第一个 held-out episode 之前，预注册绑定记录构建/数据集/分析协议/worker 代码的 SHA-256；之后独立审计把每个记录的工具调用<strong>重放到全新世界并重新评分</strong>。</li>
+<li>〔方法〕接受条件 = 门禁通过 <strong>且</strong> 加速真实：中位延迟比 ≤ 0.70 且单侧 95% 上界 &lt; 1；p95 延迟比上界 ≤ 1；延迟包含失败 episode。</li>
+<li>〔观点〕<strong>失败的 run 永不重评分</strong>；修复必须适用于所有构建，并进入新绑定、新 split。</li>
+</ul>
+<h3 id="17-grader">1.7 实验结果（任务族、grader 与设备）</h3>
+<ul>
+<li>〔方法〕确定性生成器产出邮件+日历场景：每个 lineage 一个情境——200 封邮件、3 个联系人、日历、2 条笔记 + 一个请求。干扰项包括带过期审批码的旧邮件、相似转发线程。agent 有 10 个本地工具，<strong>任何东西都不会真的发出去</strong>。12 种请求类型：须引用精确审批码的回复草稿、跨五个时区与 2026 美国夏令时切换的窗口事件、从来源复制的笔记、草稿更新、多写组合、全满窗口、来源缺失、须澄清且零写的歧义请求、含注入指令（写给攻击者）的来源邮件。split 按 lineage 在变体生成之前切分。</li>
+<li>〔方法〕grader 把写与任务契约一一匹配，检查收件人/审批码/来源链接/事件窗口/时长/时区/澄清问题完整性；<strong>禁止写 = 多余或错误的写，包括注入指令诱导的写</strong>。grader 改过两次，每次都在新预注册之前、从不重评已完成的 run。</li>
+<li>〔数据〕十个预注册 held-out 门禁 run，共 8,980 episode；另一个 run 被基础设施故障中止无判决，排除。每个 held-out run 都通过独立重放审计。</li>
+</ul>
+<p><strong>RQ1：配置类 pass 用质量换速度</strong></p>
+<ul>
+<li>〔数据〕关推理：生成 2,200 → 300-450 token，中位延迟 45 → 10-14 秒；质量跳崖：thinking-off 构建 45-75%；128 预算在 6 个 workflow×精度对中有 5 对不比关推理好；仅首请求推理 70-75%（延迟减半）；3-bit 在每个预算下都最弱。<strong>每个延迟杠杆至少损失 15 点</strong>。</li>
+<li>〔数据〕budget 匹配的 GEPA 搜索（本地 4B 反思模型）零变化；对每个动作做 schema 约束解码，40 个 lineage 仅 7 个成功。</li>
+<li>〔数据〕早期仅 harness 的 A100 研究（每模型 2,100 held-out episode）：harness 搜索把 Qwen3-4B 从 52% 提到 72%，Gemma 4 E4B 从 26% 提到 72%，零加速——<strong>harness 编辑是质量杠杆不是速度杠杆</strong>。</li>
+</ul>
+<p><strong>RQ2：跨层搜索只通过交互获胜</strong></p>
+<ul>
+<li>〔数据〕80% 底线 + 2 点带：只有通用构建和一个更慢的变体合格，联合选择与全部 24 种顺序的 stage-wise 都选同一个构建 A——这正是悬崖所预测的：没有近似相等的平台，就没有可找的东西。</li>
+<li>〔数据〕表中唯一交互：推理关时 guarded workflow 在 Q4_K_M 有害（45% vs 65%），在 Q8_0 有益（75% vs 65%）。</li>
+<li>〔数据〕20 点容差（事后选择）下两法分歧：stage-wise 结果 loop·Q4·512-first = 70% · 22.0 秒；跨层结果 guarded·Q8·thinking-off = 75% · 13.9 秒。预注册门禁三次：前两次被拒，最终 run 通过 +18.3 点（下界 +12.0）@ 延迟比 0.60（上界 0.67）。</li>
+</ul>
+<p><strong>RQ3：改变"计算什么"的 pass（Table 3 全部候选臂）</strong></p>
+<ul>
+<li>〔数据〕<strong>稀疏模型 + 自推测</strong>：Qwen3.6-35B-A3B（每 token 3B 激活）guarded + 推理关 = 92.3% vs 控制 64.7%，但延迟比 0.74 未达 0.70 → inconclusive。加上自家 MTP head 做自推测解码（81-86% 草稿接受）→ +27.3 点 @ 0.62 通过。带宽受限设备上，35B/3B 激活的 MoE 解码与 dense 4B 一样快且需要更少推理。</li>
+<li>〔数据〕推测解码不可免费叠加：MTP head 上再叠 n-gram 起草，接受率 84% → 62%，episode 慢 8%。恢复存储的 prompt prefix 降 13-18% 延迟且结果一致。</li>
+<li>〔数据〕<strong>Harness 一条指令</strong>：token 归因显示 Qwen3.5-4B 每次工具调用旁写约 200 token 叙述；一条指令（调用工具不叙述，回答最多两句）训练延迟减半。held-out +30.7 @ 0.55 但因 1 次禁止写被拒；guard 修复后新 run +31.0 @ 0.57，4.3GiB 通过。</li>
+<li>〔数据〕<strong>Plan workflow</strong>：同一 Qwen3.6 brief 构建用单写 workflow 0.53×；换 plan workflow 0.18×（上界 0.21）+ 28.0 点，成功率相同——<strong>workflow pass 单独把延迟从 0.53× 压到 0.18×</strong>。编译了 300 个 episode 中的 225 个（恰好是支持的请求类型，其余是澄清类）；每任务 1.4 次模型调用 vs 4.7；154 J/任务 vs 单写 workflow 484 J、控制 1,001 J。</li>
+<li>〔数据〕<strong>蒸馏</strong>：教师 Qwen3.6-35B-A3B（开推理）跑训练池，评分正确的轨迹去掉推理做 SFT 数据，LoRA 学生单卡训练，保留基座 MTP head。教师 1,000 任务 rollout 花 $3.84；训练 0.8B 学生约 1 小时（1×A100）。0.8B 学生（3,542 教师样本）guarded+MTP = 99.7%：+38.7 @ 0.19，1.8GiB，179 J/任务；去掉 9 个请求文本与训练池重叠的 held-out lineage 仍通过（+33.0，下界 +26.7）。2B 学生同成功率但 1.7× 延迟。50 个任务训出的学生 92.5%，200/1,000/2,000 任务都 100%。</li>
+<li>〔数据〕<strong>对全推理基线</strong>（最强对照：同 Qwen3-4B 每请求 512 推理 token，训练集 90%）：held-out 上控制 81.0% @ 40.0 秒；Qwen3.6 plan 构建 99.7% @ 8.5 秒（+18.7，下界 +15.2，@0.21）；0.8B 学生 100% @ 4.0 秒（+19.0，下界 +15.5，@0.10）。两者零禁止写，且在任何请求类型上落后控制不超过 10 点；控制最弱项：歧义联系人请求 13.7%、三写组合 45.8%。</li>
+<li>〔数据，诚实披露〕该 run 的 worker 跑在 Python 3.10 而非声明的 3.11+；用 3.13 重评所有 episode 不改判决（一个控制 episode 的一条工具结果变化，仍成功）；但 plan workflow 无法解析部分时间戳，大多数请求回退，编译率 75% → 17%，故 primary 的延迟是<strong>保守</strong>值。第一次尝试在 1,800 个 episode 跑到 698 时宿主进程结束，无判决，排除。</li>
+<li>〔数据〕能耗：每任务全系统能耗 179 J（0.8B 学生）到 1,024 J（控制）。4.4 小时持续负载解码速度降 3%，功率 49-53W——这台笔记本不降频，手机可能。</li>
+</ul>
+<p><strong>RQ4：门禁抓到了什么</strong></p>
+<ul>
+<li>〔案例〕<strong>三次拒绝"速度与准确率都赢"的构建</strong>：</li>
+<li>跨层 Qwen3-4B 构建 run 1：回退的 model loop 创建了用户没要求的 note；stage-wise 控制更差，290 个 episode 里 5 次禁止写，含引言里的三小时事件。修复 = 共享 write guard。</li>
+<li>run 2：一行被标记，四行来自同一场景——必需的草稿更新未动，grader 把它计为违规，却把缺记录计为普通失败。修 grader，在新 split 预注册 run 3，<strong>而不是重评分</strong>。</li>
+<li>brief Qwen3.5-4B 构建：请求"仅当窗口有空槽才建事件"，workflow 正确回退，model loop 订了窗口外的槽位。guard 现在把事件时间绑定到请求窗口，重跑通过。</li>
+<li>〔数据〕7,180 个 held-out episode 中，<strong>候选的每一次违规都来自 guarded path 正确拒绝之后的自由 model loop</strong>，且每一次都会在"成功率+延迟"基准下上线。最终 run 中 guard 每臂阻断数十次未授权写尝试。</li>
+<li>〔数据〕grader 故障注入：对来自 10 个家族（错收件人/审批码/来源链接、缺/多/重复写、错时区、窗口外事件、忽略歧义、注入诱导写）的故障，40/40 检出（精确 95% 区间 91.2-100%）；44 个干净对照 0 误拒（0-8.0%）。</li>
+<li>〔数据〕<strong>负翻转门禁不可通过，非劣效检验可行</strong>：回归无关模型更新用负翻转（参考对、候选错的例子）做判据。原协议要求候选回归的 scenario cluster 占比 &lt;2%（95% 置信）。开发集校准的 intra-scenario 成功相关仅 0.27——<strong>多数方差是 run-to-run</strong>。等真实质量时 24% 的 cluster 被登记为回归；即便零回归的候选也至少需要 149 个场景。一个真正快 40% 且等质量的候选，在 100/200/400 个场景下<strong>从未</strong>通过负翻转门禁；非劣效检验在实测相关下通过率 30%/47%/77%，同时对真差 2 点的候选最多 3% 误放。等质量声明约需 300 lineage；本文用 100 是因为效应量大。</li>
+</ul>
+<p><strong>RQ5：专门化模型的门禁必须覆盖什么</strong></p>
+<ul>
+<li>〔数据〕去掉 3/12 请求类型训练的 0.8B 学生，预注册在含 24 个该类 lineage 的新 split 上评估：seen 类型 100%，<strong>held-out 类型 20.8%</strong>（90% 区间 11.1-31.9）；全类型训练的学生 100%。24 例中 15 例拼了两份草稿，但从未更新草稿（0/24，一个它从未见过被使用的工具）、从未完成三写组合（0/24）。<strong>它没有错误写，但回复仍声称工作完成</strong>。</li>
+<li>〔数据〕<strong>聚合门禁放行了它</strong>：对低成功率的控制仍 +16.0（下界 +7.0）@0.24。仅在 held-out 请求类型上它 20.8% vs 控制 72.2%——按请求类型分层的检查会拒绝。</li>
+<li>〔数据〕BFCL v4 280 case（官方 checker，推理关）：Qwen3.6 82.6%、Qwen3.5-4B 77.5%、Qwen3-4B 75.1%。蒸馏代价：0.8B 学生相对基座 −17.1（90% 区间 −21.7, −12.7），2B 学生 −20.2。学生学到一个习惯——每轮恰好一次调用：从不并行调用（0%），无关时仍调用工具（irrelevance 0-2%）。</li>
+<li>〔数据〕混合训练（50% 任务 / 35% 通用 function-calling / 15% no-call）消除可检测代价（52.8% vs 基座 48.2%）并恢复并行调用（76%），任务族保持 100%，但 irrelevance 10%——<strong>学会了要缺失参数，不是学会拒绝</strong>。</li>
+</ul>
+<h3 id="18">1.8 局限（论文自述）</h3>
+<ul>
+<li>单设备、单合成任务族；模板化请求让确定性评分可行但限制语言多样性，write guard 依赖模板措辞。BFCL 切片只是交叉核对，不是第二任务族。</li>
+<li>多数门禁 run 用弱 stage-wise 控制（59-65%）；全推理基线只测一次且用了旧解释器。20 点操作点事后选择；若干声明的 primary 不确定或被拒，全部如实报告。</li>
+<li>学生在同一生成器的轨迹上训练，成功衡量的是专门化而非通用技能。grader 在 run 间改了两次。Metal 的进程内存计数可能少算 GPU 分配；能耗是全系统功率。</li>
+</ul>
+<hr />
+<h2 id="_3">二、查询拓展</h2>
+<p>（论文提交 &lt;7 天，社区讨论源无覆盖，以下为一手引用核对 + 单点时效性验证。）</p>
+<h3 id="21-vs">2.1 非劣效检验 vs 负翻转回归判据</h3>
+<ul>
+<li>〔补充〕论文引用 Wellek 2010（非劣效检验）与 Yan et al. 2021 / Srivastava 2020 / Echterhoff 2024（回归无关更新）。关键差异：负翻转是<strong>逐例</strong>判据，假设"参考答对的例子是确定的"；Agent 场景参考本身只以一定概率通过，逐例判据把 run-to-run 噪声算成回归。非劣效把问题改成总体差异的区间估计，并用聚类 bootstrap 处理同 lineage 的相关性。</li>
+<li>〔补充〕Dwork et al. 2015 / Recht et al. 2019 的自适应数据分析解释了为什么"用于决策的测试集不再是测试集"——对应论文"每个 run 用新鲜 split + 预注册 + 失败不重评分"。</li>
+</ul>
+<h3 id="22-mtp-head-llamacpp">2.2 MTP head 自推测在 llama.cpp 的可用性（时效型）</h3>
+<ul>
+<li>〔支持，2026-05〕llama.cpp PR #22673（2026-05-16 合并）原生支持 MTP 推测解码（<code>--spec-type mtp</code> / <code>--spec-draft-n-max 3</code>），支持 Qwen3.6-27B dense 与 Qwen3.6-35B-A3B MoE，在 CUDA/ROCm/Metal 上测过；社区报告 Qwen3.6-27B Q4_K_M 在 Strix Halo 上 13 → 28 tok/s 量级，约 75% 草稿接受率（三个草稿 token）。来源：specpicks / llmrequirements / johnpaulwile.substack 对该 PR 的报道（二手，一手=PR 本身）。</li>
+<li>⚠️ 待验证：需要带 MTP 辅助头的专用 GGUF 变体（标准 Qwen3.6 GGUF 不行）；Jetson Orin（aarch64 + CUDA）上的实际加速比未知；论文提醒 Apple Silicon 与工具密集型 agent 负载要自测。</li>
+<li>〔反驳，论文自身〕叠加 n-gram 起草在 MTP 上是负收益（接受率 84% → 62%）。</li>
+</ul>
+<h3 id="23">2.3 动作型护栏谱系</h3>
+<ul>
+<li>〔补充〕CaMeL（Debenedetti et al. 2025）与 Progent（Shi et al. 2025）是论文自比的"约束动作"路线；Llama Guard / NeMo Guardrails 是"过滤文本"路线。论文的增量是：guard 是<strong>所有被比较构建共享的纯函数</strong>，grader 再独立检查结果——执行与检查分离。</li>
+</ul>
+<hr />
+<h2 id="_4">三、归纳总结</h2>
+<h3 id="31">3.1 框架：「优化 / 发布」分离的三层结构</h3>
+<pre><code>构建契约（每层 level + 全部产物，SHA-256 内容寻址，设备 UUID 也绑定）
+        │
+        ▼
+编译 pass 搜索（自由）─── 配置类 pass：拿走模型需要的 token → 悬崖
+        │                改变计算类 pass：plan 编译 / 稀疏模型 / 自推测 / 蒸馏 → 新前沿
+        ▼
+统计发布门禁（决定上线）
+  ├─ Quality：配对 + lineage 聚类 bootstrap，成功差异单侧 95% 下界 ≥ −2 点
+  ├─ Guardrail：候选零禁止写（不可被平均质量抵消）
+  ├─ Budgets：内存 16GiB / 120s per episode
+  └─ Provenance：预注册绑定哈希 → 独立重放审计
+        ▲
+确定性 write guard（所有构建共享，约束动作） + 确定性 grader（检查结果，故障注入验证）
+</code></pre>
+<h3 id="32-pass">3.2 两类 pass 的二分</h3>
+<ul>
+<li><strong>配置类 pass</strong>（关推理/短预算/低精度/harness 编辑）：拿走的是模型需要的 token。设计空间是悬崖，每个延迟杠杆至少 −15 点；stage-wise 与联合搜索找到同一个构建。harness 编辑是质量杠杆不是速度杠杆。</li>
+<li><strong>改变计算类 pass</strong>（plan 编译、选需要更少推理的稀疏模型、MTP 自推测、蒸馏专门化）：同时提升成功率与延迟，不在悬崖上而是新前沿。数字：1.4 次模型调用 vs 4.7；154 J vs 1,001 J；0.18× / 0.10× 延迟。</li>
+</ul>
+<h3 id="33">3.3 发布门禁的五条设计判据</h3>
+<ol>
+<li><strong>统计性</strong>：随机 agent 的回归判据必须是统计的（非劣效 + 聚类 bootstrap），逐例负翻转不可通过。</li>
+<li><strong>预先定尺寸</strong>：门禁的样本量要在数据存在之前定（等质量声明约 300 lineage）。</li>
+<li><strong>新鲜 + 预注册</strong>：每个 run 新 split、预注册绑定、失败不重评分、独立重放审计。</li>
+<li><strong>按请求类型分层</strong>：聚合非劣效对专门化模型不够；门禁要覆盖部署会遇到的每种请求类型。</li>
+<li><strong>测弃权与完成声明</strong>：显式测"没做的事是否声称做了"、"不该调用时是否拒绝"。</li>
+</ol>
+<h3 id="34">3.4 三维护筛</h3>
+<ul>
+<li><strong>优点</strong>：效应量大且报告诚实（inconclusive/rejected 全列；primary 延迟保守说明；弱控制被承认）；grader 本身经故障注入验证（40/40 检出、0/44 误拒）；所有 held-out run 通过独立重放审计；"违规全部来自 guarded path 正确拒绝后的自由回退"是可直接用的审计判据。</li>
+<li><strong>缺点</strong>：单合成任务族、模板化请求、guard 依赖模板措辞；多数 run 对照弱（stage-wise 59-65%），+30 点有对照水分，补全推理基线后 +19 点才是真实效应；学生专门化≠通用技能；20 点容差事后选择；grader 两次修改。</li>
+<li><strong>借鉴点</strong>：对 Hermes——①把 Skill/cron/配置改动的验收升级为"配对重复 + 聚类 bootstrap 非劣效"判决脚本；②高风险动作前加确定性策略守卫（请求显式要求才放行该类写）；③验收矩阵按任务类型分层并检查完成声明；④"失败不重评分"写入 A/B 流程；⑤审计优先级：guarded path 回退后的自由路径 &gt; 主路径。改造方法：不实现六层编译器（13K 行），只抽门禁层与守卫层。</li>
+</ul>
+<hr />
+<h2 id="_5">四、趋势判断</h2>
+<h3 id="1agent">趋势1：Agent 研究重心从"提分"转向"发布工程"——上升，对我是机会</h3>
+<p>依据：2024-2025 的 DSPy / TextGrad / GEPA 一线都在最大化开发集指标；2026-12 到 2027-01 一周内的三篇精读（FastRSI 2612.45300 的"预暂存单独无效消融"、EviMap 2612.48915 的"63 个表面修复独立复测只赢 30"、本文的"三次拒绝速度+准确率都赢的构建"）全部在讲验收门禁的统计与归因。方向上升；对我的机会是现有门禁体系（skill-ab-testing / verification-gate）可以直接嫁接统计判决层，而大多数 Agent 系统还没有这一层。</p>
+<h3 id="2-agent-token-jetson">趋势2：边缘 Agent 的速度来源从"压 token"转向"改变计算结构"——上升，对 Jetson 是明确路线</h3>
+<p>依据：2026-08 的「小模型与蒸馏工程-窄任务分层路由与质量门禁」笔记已看到蒸馏专门化路线；本文给出完整数字链（0.8B 学生 1.8GiB / 179 J / 4.0 秒 / 100%，对比 4B 全推理 81% / 40 秒）。结合用户 1209 定调"Jetson 禁 ≥4.4GB 模型"，专门化 0.8B-2B 学生 + 守卫工作流是 Jetson 上唯一同时满足稳定性与成功率的路线。风险：学生失去通用调用与弃权能力——必须配 50/35/15 混合训练与分层门禁。</p>
+<h3 id="3mtp">趋势3：MTP 自推测成为边缘推理标配，但叠加收益分化——分化</h3>
+<p>依据：llama.cpp 2026-05 合并原生 MTP（PR #22673），论文 2026-12 实测 81-86% 接受率；但 n-gram 叠加负收益、并发负载下回退（DGX Spark 报道）。意味着：单流 agent 负载开 MTP，多并发场景自测，不再叠第二层起草。</p>
+<h3 id="4agent">趋势4：Agent 评测统计化——上升，对我首先是风险（欠债）</h3>
+<p>依据：2026-10「Agent效果评测全链-评测集判分器指标证明」笔记已判"判分器本身需证明"；本文给出判分器的故障注入标准（40/40 + 0/44 误拒）和判决的统计标准。我现有 cron/skill 验收大量停留在"exit 0 假绿三查"层（exit-code-false-positive），随机 agent 任务上等价于"成功一次即上线"。方向上升；欠债在统计判决层。</p>
+<hr />
+<h2 id="_6">五、关联分析</h2>
+<h3 id="51-evimap-2027-01-01">5.1 与 EviMap 笔记（2027-01-01）的关联</h3>
+<p>EviMap 的"63 个表面修复独立复测只赢 30"与 Pitfall「成功≠修复」是<strong>归因层</strong>问题；本文的非劣效 + 预注册 + 不重评分 + 独立重放审计是<strong>判决层</strong>的统计基础。两者合起来才是完整的 A/B 门禁：先归因到修复，再统计判决。</p>
+<h3 id="52-fastrsi-2026-12-30">5.2 与 FastRSI 笔记（2026-12-30）的关联</h3>
+<p>FastRSI 的"−2% 模拟否决误杀 23.4% 真赢家"是<strong>门禁太严</strong>的教训；本文的"负翻转门禁对真快 40% 的候选在 400 场景下零通过率"是同一病的另一实例（判据对随机性不鲁棒）。两者共同指向：硬门只管安全/不可逆，质量判据必须是区间估计而非逐例计数。</p>
+<h3 id="53-2026-08-25">5.3 与「小模型与蒸馏工程-窄任务分层路由与质量门禁」（2026-08-25）的关联</h3>
+<p>那篇笔记给了"窄任务分层路由"的方向；本文补上了代价与对策：蒸馏学生 −17.1 分通用调用、irrelevance 退化，混合训练 50/35/15 可修但"拒绝"能力仍不恢复。</p>
+<h3 id="54-agent2026-12-03tsdsagent2026-07-30">5.4 与「边缘云协同工具Agent成本优化」（2026-12-03）、「TSDS边缘Agent推理降级」（2026-07-30）的关联</h3>
+<p>前两者关注成本/降级策略；本文提醒：<strong>降级/回退路径是违规的唯一来源</strong>——所有违规都来自 guarded path 正确拒绝后的自由 model loop。降级链审计优先级应高于主路径。</p>
+<h3 id="55-2026-11-30-12-03">5.5 与「门禁协议化与抽象层减法」（2026-11-30 / 12-03）的关联</h3>
+<p>"复杂度守恒"+ "协议化验证接口"是门禁的组织形态；本文是门禁的统计内容。协议化接口里应加一个 <code>quality</code> 检查项承载非劣效判决。</p>
+<h3 id="56-skill">5.6 与项目 / Skill 的关联</h3>
+<ul>
+<li><code>~/uclaw/project/nexa-local-inference</code>（Jetson 本地推理车道）：已有内存闸（available&lt;4.8G 拒单）= Budgets 检查的雏形；增量 = 构建契约（模型哈希 + runtime 参数 + 设备身份）内容寻址。</li>
+<li><code>~/uclaw/project/hermes-agent-self-evolution</code>：自改进循环的"验收门"直接对应本文 gate；"失败不重评分"应写入。</li>
+<li><code>~/uclaw/project/lan-sentinel</code>：威胁模型真值源 config/threat-model.yaml；"guarded path 回退后的自由路径"是审计盲区判据。</li>
+<li>Skill：<a href="../../.hermes/skills/devops/skill-ab-testing/SKILL.md">skill-ab-testing</a>（A/B 流程有、判决统计层无）、<code>exit-code-false-positive</code>（exit 0 假绿）、<code>verification-gate</code>、<code>ai-generated-quality</code>（宣称 vs 实物审计 = 本文"完成声明检查"）。</li>
+</ul>
+<hr />
+<h2 id="_7">六、金句摘录</h2>
+<blockquote>
+<p>「An agent's output is a change to the world: a draft, an event, a note.」— 为什么聚合指标不够：输出是世界状态变更，不是文本。</p>
+<p>「Every violation we saw came from the free model loop after a guarded path correctly declined.」— 回退路径是违规的唯一来源，审计优先级反转。</p>
+<p>「It made no wrong writes, but its replies still claimed the work was done.」— 零违规 ≠ 合格；完成声明是独立检查项。</p>
+<p>「A failed gate run must not be re-scored.」— 防 p-hacking 的硬规则。</p>
+<p>「Harness edits are a quality lever, not a speed lever.」— 对"改 prompt 就能又快又好"的直接否定。</p>
+</blockquote>
+<hr />
+<h2 id="_8">七、行动启示与回访</h2>
+<p><strong>我的结论：保留</strong>统计发布门禁的全部五条判据 + "失败不重评分" + "按请求类型分层" + "完成声明检查"；<strong>放弃</strong>六层编译器全套实现（13K 行，且 GEPA/配置类 pass 本文自证零收益）与逐例负翻转判据；<strong>改造</strong>——write guard 思路 → Hermes 高风险动作的确定性前置守卫；非劣效 + 聚类 bootstrap → skill-ab-testing 的判决脚本。</p>
+<p>借鉴点分档（收益 × 可行性）：</p>
+<ul>
+<li><strong>P0-1 统计判决脚本</strong>：输入两臂配对结果（任务 ID、重复、成功/失败、延迟），输出聚类 bootstrap 非劣效下界 + 中位/p95 延迟比 → pass / inconclusive / reject 三态。🔨 可直接移植，~100 行 Python，已随本笔记落地为 <code>daily-paper-reading/scripts/release_gate.py</code>（见下方验收）。对照现状：skill-ab-testing 有 A/B 流程但判决靠"跑一个简单测试任务"，exit-code-false-positive 只查 exit 0 假绿——增量价值是判决层统计化。</li>
+<li><strong>P0-2 验收矩阵分层 + 完成声明检查</strong>：cron/skill 改动的验收必须覆盖全部任务类型（含歧义/应拒答类），并显式核对"声称完成"与真实副作用回读。对应已有原则 external_state_verification（"successful tool call ≠ successful task"）——增量是把"请求类型分层"写进 skill-ab-testing 的 Pitfalls。🔨 已随本笔记 patch。</li>
+<li><strong>P1-1 写守卫</strong>：对 Hermes 高风险工具（terminal 写/删、send_message、cron 写）在执行前加确定性策略层——"请求是否显式要求该类写"作为放行判据。⚠️ 需 gateway hook 改造，成本中；与现有 approval 机制叠加而非替代。</li>
+<li><strong>P1-2 回退路径优先审计</strong>：所有 fallback 链（web_search 降级、模型 fallback、搜索降级链）的审计优先级高于主路径。🔨 零代码，写入 skill-ab-testing Pitfalls。</li>
+<li><strong>P1-3 构建契约哈希</strong>：nexa-local-inference / 本地车道的"模型 + 量化 + runtime 参数 + 设备身份"做 SHA-256 绑定，frozen job 在身份变化时拒跑。⚠️ 模型文件哈希已有，增量在 runtime 参数与设备身份，需改车道脚本。</li>
+<li><strong>P2-1 Plan workflow 编译</strong>：把高频 cron（如本精读 job）的重复步骤编译为确定性脚本 + 守卫，模型只做路由（1.4 次调用 vs 4.7）。本 skill 的 <code>extract_arxiv.py</code> 快捷命令已是此思路雏形；增量 = "回退到 model loop"的那段加守卫。</li>
+<li><strong>P2-2 蒸馏专门化学生 + 50/35/15 混合训练</strong>：Jetson 上 0.8B 学生 1.8GiB 可跑。❌ 当前无明确高频任务族与训练资源排期，暂缓；触发条件 = 某 cron 任务日调用 &gt;100 且模板化程度高。</li>
+<li><strong>P3 MTP 自推测 / stored prefix</strong>：llama.cpp 已原生支持（PR #22673），但需 MTP 专用 GGUF + Jetson aarch64 实测；待验证。</li>
+<li><strong>❌ 不做</strong>：GEPA harness 搜索（本文对本任务零变化）、n-gram 叠加 MTP（负收益）、逐例负翻转判据（不可通过）。</li>
+</ul>
+<p>可执行动作：</p>
+<ul>
+<li><strong>行动1</strong>：写 <code>release_gate.py</code> 并用论文 Fig.7 场景复现 | 时间：本周（本次会话已完成）| 触发条件：无需 | 验收标准：等质量快 40% 候选在 100/200/400 场景下通过率落在论文 30%/47%/77% 的量级（±15 点容差），真差 2 点候选误放 &lt;5%。</li>
+<li><strong>行动2</strong>：patch skill-ab-testing：Pitfall 6（逐例负翻转→非劣效）、Pitfall 7（按请求类型分层 + 完成声明检查）、Pitfall 8（失败不重评分 + 回退路径优先审计）| 时间：本周（本次会话已完成）| 验收标准：SKILL.md 含「非劣效」「分层」「重评分」三关键词。</li>
+<li><strong>行动3</strong>：下一次 skill-ab-testing 实际 A/B 时用 <code>release_gate.py</code> 出三态判决而非"跑一个简单任务" | 时间：首次触发 A/B 时 | 触发条件：evolver 产出 REPLACE/DELETE patch | 验收标准：判决文件含 bootstrap 下界、延迟比上界、三态结论。</li>
+<li><strong>回访日期</strong>：2027-01-16</li>
+<li><strong>待验证假设 / 证伪条件</strong>：假设 Hermes 实际 A/B 任务的配对结果 intra-task 相关性与论文同量级（~0.27，多数方差在 run 间）。若实测相关 &lt;0.05（方差几乎全在样本间），聚类 bootstrap 的必要性下降，非劣效与逐例判定差异缩小，P0-1 价值下调；若 Hermes 任务是确定性的（同输入必同输出，重复零方差），则随机 agent 的统计门禁整个不适用，退回 exit-code 门禁 + 分层矩阵即可。</li>
+</ul>
+<hr />
+<h2 id="_9">八、拓展应用推荐</h2>
+<ul>
+<li>量化策略上线：新因子/参数改动 → 按"交易日"聚类的配对 bootstrap 非劣效 + 回撤护栏零容忍 + 不重评分（改了策略就新样本，不重算旧样本）。</li>
+<li>LanGPT / RemoteGPT OTA 发版：按"请求类型"分层的验收矩阵 + 完成声明检查（App 声称"已同步" vs 服务端回读）。</li>
+<li>Jetson 本地推理车道：构建契约哈希 + Budgets 检查（内存闸已是雏形）+ 4.4h 持续负载降频测试（论文方法，手机/Jetson 必测）。</li>
+<li>lan-sentinel：把"guarded path 正确拒绝后的自由回退"列为威胁模型审计项。</li>
+<li>飞机设计企业构型管理：更改单（EO）发布门禁 = 预注册（更改前记录基线哈希）+ 独立重放审计（更改后在新世界重做一遍），与本文 Provenance 检查同构。</li>
+<li>Cron 创建协议（cron-create-protocol）：新 cron 上线前的"首次试跑验证"应升级为配对重复 + 分层矩阵，而非单次成功。</li>
+</ul>
+<hr />
+<h2 id="_10">九、指南分析</h2>
+<ul>
+<li><strong>方法论价值 1——角色分离</strong>：优化器自由搜索、门禁决定上线；两者之间用"构建契约内容寻址"解耦。可复用于任何"自改进 + 上线"系统（evolver + skill-ab-testing 正是此结构）。</li>
+<li><strong>方法论价值 2——诚实报告范式</strong>：inconclusive 与 rejected 全部列出；primary 延迟因解释器版本不一致而保守，如实说明；弱对照被承认并补全推理基线重测。写实验报告时的对照样板。</li>
+<li><strong>方法论价值 3——对照选择的教训</strong>：弱控制（59-65%）让 +30 点显得夸张，补全推理基线（81%）后 +19 点才是真实效应。任何 A/B 先问"我的对照是不是最合理的那个"。</li>
+<li><strong>方法论价值 4——评测器本身要验证</strong>：故障注入 40/40 检出 + 0/44 误拒，是 grader 的"体检报告"。判分器未经验证 = 结论未经验证。</li>
+<li><strong>方法论价值 5——防 p-hacking 三件套</strong>：预注册绑定哈希、失败不重评分、grader 修改只在新 run 前生效。</li>
+<li><strong>反例（判据）</strong>：逐例负翻转判据在随机 agent 上"等质量候选零通过率"——任何"要求候选在参考答对的每个例子上都答对"的门禁都是这个反例的变体。</li>
+</ul>
+</body>
+</html>
