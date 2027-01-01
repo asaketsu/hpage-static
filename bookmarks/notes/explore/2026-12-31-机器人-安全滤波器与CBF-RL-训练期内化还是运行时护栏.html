@@ -1,4 +1,366 @@
-<!--HPGATE--><script>(function(){
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>机器人-安全滤波器与CBF-RL-训练期内化还是运行时护栏</title>
+
+<meta property="og:title" content="机器人-安全滤波器与CBF-RL-训练期内化还是运行时护栏" />
+<meta property="og:type" content="article" />
+<meta property="og:description" content="笔记 | tech-blue" />
+<meta property="og:image" content="https://hpage.top/covers/tech-blue.png" />
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+SC:wght@400..700&family=Noto+Serif+SC:wght@400..700&family=Space+Grotesk:wght@400..700&family=JetBrains+Mono:wght@400..700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400..700;1,400..700&family=DM+Sans:wght@400..700&family=Outfit:wght@400..700&family=Nunito:wght@400..700&family=Merriweather:wght@400..700&family=Playfair+Display:wght@400..700&family=Source+Sans+3:wght@400..700&family=Source+Serif+4:ital,wght@0,400..700;1,400..700&family=Fira+Code:wght@400..600&display=swap');
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Inter', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 32px 24px;
+  line-height: 1.85;
+  font-weight: 450;
+  color: #1e293b;
+  background: #f0f4ff;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.75em;
+  font-weight: 700;
+  color: #1e1b4b;
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0.6em;
+}
+
+/* ═══ 标题正式化（2026-08-19）：衬线字体+紧凑字距+适度收紧行高 ═══ */
+h1 {
+  font-family: 'Noto Serif SC', 'Source Serif 4', Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  font-size: 1.6em;
+}
+
+/* ═══ tag 行（2026-08-19）：原首行 #tag 被误解析为 h1，现降级为小号 chips ═══ */
+.tag-line {
+  font-size: 0.78em;
+  line-height: 2.1;
+  margin: 0 0 0.8em 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tag {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 10px;
+  background: #f1f0ff;
+  color: #7c3aed;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  font-size: 0.92em;
+  line-height: 1.7;
+  border: 1px solid #7c3aed30;
+}
+
+/* ═══ 生成日期徽标（2026-08-19）：tag 行下方 ═══ */
+.note-date {
+  font-size: 0.75em;
+  color: #1e293b88;
+  margin: -0.4em 0 1.2em 0;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.02em;
+}
+
+h2 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.35em;
+  font-weight: 600;
+  color: #1e1b4b;
+  margin-top: 1.8em;
+  margin-bottom: 0.5em;
+  border-bottom: 1px solid #e0e7ff;
+  padding-bottom: 6px;
+}
+
+h3 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 1.12em;
+  font-weight: 600;
+  color: #1e1b4bcc;
+  margin-top: 1.4em;
+}
+
+h4 {
+  font-size: 1em;
+  font-weight: 600;
+  color: #1e1b4baa;
+}
+
+a {
+  color: #6d28d9;
+  text-decoration: none;
+  border-bottom: 1px solid #6d28d930;
+  transition: border-color 0.2s;
+}
+
+a:hover {
+  border-bottom-color: #6d28d9;
+}
+
+code {
+  background: #f1f0ff;
+  color: #7c3aed;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.88em;
+  font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+}
+
+pre {
+  background: #1e1b4b;
+  color: #e0e7ff;
+  border: none;
+  padding: 20px 24px;
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.6;
+  font-size: 0.88em;
+  margin: 1.2em 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+
+pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
+}
+
+blockquote {
+  border-left: 4px solid #7c3aed;
+  margin: 1.2em 0;
+  padding: 12px 20px;
+  color: #1e293bcc;
+  background: #ede9fe;
+  border-radius: 0 6px 6px 0;
+}
+
+/* ═══ 首块引用=元信息块：字号0.75em对齐日期徽标，日期并入末行（2026-08-20）═══ */
+body > blockquote:first-of-type {
+  font-size: 0.75em;
+  font-style: normal;
+  line-height: 1.7;
+  padding: 8px 16px;
+  margin: 0.6em 0 1.2em 0;
+  opacity: 0.92;
+}
+body > blockquote:first-of-type p { margin: 0.15em 0; }
+body > blockquote:first-of-type .meta-date {
+  font-size: 1em;
+  color: #1e293b88;
+  font-family: 'JetBrains Mono', 'SF Mono', monospace;
+  letter-spacing: 0.02em;
+  margin: 0.5em 0 0 0;
+}
+
+/* ═══ 有序列表：点缀色序号（Punk微排风）— 数字徽章替代默认数字 ═══ */
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: 2em;
+  margin-bottom: 0.4em;
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #7c3aed;
+  background: #7c3aed18;
+  border-radius: 999px;
+}
+
+/* ═══ checkbox 任务清单：方框可视化（配合 md2html_batch 的 [ ]→checkbox 转换） ═══ */
+input[type="checkbox"] {
+  accent-color: #7c3aed;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  margin-right: 0.45em;
+  flex-shrink: 0;
+}
+li:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  padding-left: 0;
+  margin-left: 0;
+}
+li:has(> input[type="checkbox"]) input {
+  margin-top: 0.42em;
+}
+
+/* ═══ 图片叙事：图片属于文章叙事的一部分，配呼吸空间 ═══ */
+img {
+  display: block;
+  margin: 1.5em auto;
+  max-width: 100%;
+  border-radius: 8px;
+}
+figure {
+  margin: 1.6em 0;
+}
+
+/* ═══ 代码块 macOS 窗口（Punk微排风）：主题色底 + 红黄绿三点 ═══ */
+pre {
+  position: relative;
+  padding-top: 30px;
+  border-radius: 10px;
+}
+pre::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 14px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff5f57;
+  box-shadow: 20px 0 0 #febc2e, 40px 0 0 #28c840;
+}
+
+/* ═══ 删除线：失效内容标记（Punk微排） ═══ */
+del {
+  color: #1e293b88;
+  text-decoration-color: #7c3aedaa;
+}
+
+/* ═══ 列表悬挂缩进（修复长文本换行顶格）：适配移动端 + Punk微排序号风 ═══ */
+ul, ol {
+  padding-left: max(1em, min(1.5em, calc((100vw - 320px) * 0.05)));
+}
+li {
+  padding-right: 0.5em;
+  line-height: 1.65;
+}
+li > ul, li > ol {
+  margin-top: 0.3em;
+  margin-bottom: 0.3em;
+}
+ol {
+  list-style: none;
+  counter-reset: punk-counter;
+  padding-left: 0 !important;
+}
+ol > li {
+  counter-increment: punk-counter;
+  position: relative;
+  padding-left: max(1.6em, calc((100vw - 320px) * 0.1));
+}
+ol > li::before {
+  content: counter(punk-counter);
+  position: absolute;
+  left: 0;
+  top: 0.28em;
+  min-width: 1.4em;
+  height: 1.4em;
+  line-height: 1.4em;
+  text-align: center;
+  font-size: clamp(0.7em, 2.5vw, 0.78em);
+  font-weight: 600;
+  color: #7c3aed;
+  background: #7c3aed18;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* ═══ table：样式化（2026-08-14 修复——曾误设 display:none 导致所有笔记表格隐形） ═══ */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.4em 0;
+  font-size: 0.92em;
+  line-height: 1.55;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #e0e7ff;
+  border-radius: 6px;
+  font-feature-settings: 'tnum' 1, 'liga' 0;
+}
+th, td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid #e0e7ff;
+  display: table-cell;
+}
+th {
+  background: #ede9fe;
+  font-weight: 600;
+  color: #7c3aed;
+  border-bottom: 2px solid #7c3aed;
+}
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #ede9fe80; }
+
+img {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 8px 0;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: #e0e7ff;
+  margin: 2.5em 0;
+}
+
+ul, ol {
+  padding-left: 1.6em;
+}
+
+li { margin-bottom: 4px; }
+
+strong { color: #1e1b4b; }
+
+
+
+/* 响应式 */
+@media (max-width: 640px) {
+  body { padding: 20px 16px; }
+  h1 { font-size: 1.45em; }
+  h2 { font-size: 1.2em; }
+  pre { padding: 14px 16px; font-size: 0.82em; }
+}
+
+/* 打印优化 */
+@media print {
+  body { background: white; color: black; max-width: 100%; }
+  pre { border: 1px solid #ddd; box-shadow: none; }
+  a { color: #333; border-bottom: none; }
+}
+</style>
+</head>
+<body><!--HPGATE--><script>(function(){
 "use strict";
 if(location.hostname!=="hpage.top"&&location.hostname!=="www.hpage.top")return;
 var S="25b2c244d2406b3ba7a2d9a885b29392",H="63ff3da78c281ed6a51bd4e525de71a2e46012464e9874ca013b3189cbf63730",I=600000,K="hpgate_v2",TTL=600000,bc=null;
@@ -77,3 +439,148 @@ if(bc){try{bc.postMessage({q:1})}catch(e){}}
 if(bc){pending=setTimeout(showGate,300)}else{showGate()}
 })();
 </script><!--/HPGATE-->
+<h1 id="rl-2026">机器人安全滤波器 × RL：训练期内化，还是运行时护栏？— 2026 末季前沿七篇</h1>
+<blockquote>
+<p>探索日期 2026-12-31 | 类型 auto-explore（固定核心词·机器人，互补角度：避开 12-26 安全标准/认证、12-20 推扰恢复、12-08 跌倒恢复，本篇走<strong>控制层安全滤波器（safety filter / CBF）与 RL 训练融合</strong>线）| 来源 双语检索 + arXiv Atom API，精读 7 篇 | 前序: 12-26 安全标准与认证格局, 12-20 推扰恢复, 09-24 没有免费的检验器</p>
+
+<p class="meta-date">生成日期 2026-12-31</p></blockquote>
+<h2 id="_1">摘要</h2>
+<p>2026 年末，足式/人形机器人的运行时安全滤波器已从"外挂 CBF-QP"一种形态分化为三条路线：<strong>①训练期内化</strong>（CBF-RL / HULK：滤波器只在训练期生效，部署时零额外机器）、<strong>②运行时加速 QP 外挂</strong>（Acc-CBF-QP / ISSf-CBF：不改训练，真机违规率砍 9 成）、<strong>③学习型/世界模型滤波</strong>（SHIELD / HJ 可达性 latent 滤波 / WMPSF / Sim2CBF：不需要手写 h(x) 和模型导数）。但 12-17 的六族比较研究泼了冷水：<strong>带滤波器训练的策略"学会少被干预，却仍重度依赖滤波器"</strong>——CBF 合规与运行独立是两个不同的安全属性；10-22 的 <em>Not an Accident</em> 进一步证明滤波器参数错配可被普通用户交互利用、让真机撞上去。</p>
+<h2 id="_2">关键发现</h2>
+<h3 id="1">1. 一行公式、三种接入位</h3>
+<p>控制仿射系统 ẋ = f(x) + g(x)u，安全集 C = {x | h(x) ≥ 0}。h 是 CBF 当且仅当存在 α（class-K）使</p>
+<pre><code>sup_u [ L_f h(x) + L_g h(x)·u + α(h(x)) ] ≥ 0     ← 保证前向不变性
+</code></pre>
+<p>满足该条件的最小修正动作由一个 QP 给出：<code>u_safe = argmin ‖u − u_policy‖²  s.t. CBF 约束</code>。2026 年所有工作都在争同一个问题——<strong>这个 QP 放在哪一层</strong>：</p>
+<pre><code>                 ┌──────────────────────────────────────────────┐
+  高层指令层      │ SHIELD(2505.11494): 过滤速度/偏航命令，不碰关节   │  ← 不动策略，改&quot;喂给策略的参考&quot;
+                 ├──────────────────────────────────────────────┤
+  动作层·运行时   │ Acc-CBF-QP(2607.14488) ISSf-CBF(2605.25546)     │  ← 部署时外挂，训练不动
+                 │   HJ-latent(2611.36684) WMPSF(2612.06735)       │
+                 ├──────────────────────────────────────────────┤
+  动作层·训练期   │ CBF-RL(2510.14959) HULK(2610.08970)            │  ← 训练时过滤+奖励，部署时无滤波器
+  可微层          │ Action Shield(2610.20255) Sim2CBF(2611.22954)  │
+                 ├──────────────────────────────────────────────┤
+  奖励层          │ barrier 罚项（最软，无硬保证）                   │
+                 └──────────────────────────────────────────────┘
+</code></pre>
+<hr />
+<h3 id="2-cbf-rl-hulk">2. 训练期内化路线：CBF-RL 与 HULK</h3>
+<ul>
+<li><strong>CBF-RL</strong>（arXiv 2510.14959，ICRA 2026）：双机制——闭式 CBF 滤波器纠正危险动作 + barrier 奖励鼓励策略自己满足约束。策略"看见自己想做什么、被改成什么、奖励怎么变"，直接获得纠正监督。Unitree G1 <strong>部署时无运行时滤波器</strong>仍能上下 0.3 m 台阶；对照的名义策略在同一台阶绊倒。</li>
+<li><strong>HULK</strong>（arXiv 2610.08970）直接复用这一形式做全身大力 loco-manipulation：capture-point CBF 只在训练期增强腕力教师策略。双臂各 10 kg 下速度跟踪误差最低，DCM（发散分量）外逸幅度比纯 MPC 引导 RL <strong>减少 35.7%</strong>，可抗 130 N 躯干推力。</li>
+<li>关键共性：h 定义在<strong>降阶模型</strong>（capture point / 摆动足位置）上，策略用全阶动力学训练——安全约束在"简化坐标"里表述，在"全阶"里内化。</li>
+</ul>
+<h3 id="3">3. 运行时外挂路线：硬数据与分层</h3>
+<ul>
+<li><strong>Acc-CBF-QP</strong>（arXiv 2607.14488）：加速度基 QP，统一约束关节位置/速度/力矩/碰撞；两种偏离度量（TorqueTask 最小力矩偏离 / FDTask 最小加速度偏离）控制安全-性能权衡。Unitree H1 真机：Safe-RL 策略单独 <strong>10.04 次/s 违规 → 加滤波器 0.80 次/s（−92%）</strong>；Kinova Gen3 违规清零；激进速度指令下避免"约束触发关机"，存活时间更长。开源。</li>
+<li><strong>ISSf-CBF 全身控制</strong>（arXiv 2605.25546）：KinWBC → ISSf-CBF 滤波器 → DynWBC 三层。鲁棒项 ε‖∇h‖² <strong>与预期扰动幅度成比例</strong>，ε 越小裕度越大越保守——安全保证在运动学层表述，靠保守调参"转移到"全阶动力学。</li>
+<li><strong>SHIELD</strong>（arXiv 2505.11494）：学习降阶模型的残差（CVAE），在<strong>期望意义</strong>下的离散时间 CBF——安全变成"有限时域内离开安全集的概率上界"，而非零风险承诺。G1 室外行人避障实机。</li>
+</ul>
+<h3 id="4-hx">4. 学习型滤波器：不写 h(x)、不要模型导数</h3>
+<table>
+<thead>
+<tr>
+<th>工作</th>
+<th>核心机制</th>
+<th>关键数字</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Receding-Horizon Safety Critic + Action Shield（2610.20255）</td>
+<td>critic 预测"未来 N 步内是否非终止"，集成 + CVaR 保守估计；闭式可微投影 + anticipation loss 进 PPO</td>
+<td>四足：动作噪声/外扰/地形漂移下灾难性失败减少</td>
+</tr>
+<tr>
+<td>HJ-latent 安全滤波（2611.36684）</td>
+<td>HJ 可达性 + actor-critic，输入视觉/LiDAR + 名义速度 → 安全速度</td>
+<td>LiDAR+Vision 成功率最高、碰撞率最低；G1 真机微调部署</td>
+</tr>
+<tr>
+<td>WMPSF 世界模型预测滤波（2612.06735）</td>
+<td>世界模型"想象"候选动作 + 假想后续 fallback，基于 rollout 判是否干预</td>
+<td>仿真碰撞 −56%、成功 +80%；真机失败率减半；决策可检视</td>
+</tr>
+<tr>
+<td>Sim2CBF（2611.22954）</td>
+<td>backup-policy rollout 构造隐式 CBF，有限差分近似约束，<strong>不需要模型导数</strong></td>
+<td>比纯采样滤波器更省样本、更不保守；真机推箱</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>趋势：安全信号从"手写几何约束"转向"预测失败概率"（safety critic ≈ 我们 09-24 验证器笔记中的"检验器"在控制层的镜像）。</li>
+</ul>
+<h3 id="5">5. 冷水与攻击面（两篇必读的反方证据）</h3>
+<ul>
+<li><strong>六族比较研究</strong>（arXiv 2612.17736，12-17）：奖励罚 / 环境级滤波 / 策略级可微滤波 + 各自增强变体，密集障碍导航，六维指标。结论：<strong>没有一种接入策略全面占优</strong>；Vanilla PPO 样本与墙钟效率最高但对高安全罚敏感（大罚项拖慢收敛、种子一致性差）；环境级滤波是任务/安全/种子一致性的折中。两条机制解释：<strong>奖励冲突</strong>（目标与安全本质对立）与<strong>探索受限</strong>（滤波器阻止探索碰撞区，反而拖慢发现穿障路径）。</li>
+<li>最重要的一句：去掉滤波器评估时，带滤波器训练的策略"学到需要更少干预的动作，但仍重度依赖滤波器"，SFE 变体离了滤波器丢掉大部分性能。<strong>因此评估必须双轴：CBF 合规率 × 运行时滤波依赖度（filter reliance）</strong>，小量残余违规 ≠ 会撞，合规 ≠ 独立。</li>
+<li><strong>Not an Accident</strong>（arXiv 2610.31923，10-22）：滤波器的保证<strong>只在参数配置正确时成立</strong>，而正确配置是任务/环境特异且无通用确定方法。SIREN 工具自动搜索"目标插入攻击"——攻击者只需正常用户交互、无额外权限，即可让真机人形机器人在执行任务时撞上障碍；SPARK 数据集所有脆弱场景均找到攻击，比基线多 3 倍。</li>
+<li><strong>InteR-VLA</strong>（arXiv 2611.28289）：运行时干预把机器人推进训练数据覆盖差的状态 → 任务性能退化。解法是用多样任务完成演示对齐"被过滤的部署分布"，同数据预算下安全成功率 <strong>0% → 90%</strong>。启示：<strong>守卫本身会制造 OOD</strong>。</li>
+</ul>
+<h3 id="6-datawhale-cbf-ace">6. 工程参数三坑（Datawhale CBF 沙盒 + ACE 综述）</h3>
+<ul>
+<li><strong>α 增益</strong>：越小介入越早、安全距离越大；过大在离散 Euler 步长下反而逼近边界、触发更急转向。</li>
+<li><strong>对称走廊死锁</strong>：无记忆的局部 CBF-QP 在双障碍对称场景会"合法地卡死"——要把对称鞍点死锁与正常停稳、QP 不可行区分开。</li>
+<li><strong>不可行必须 fail-closed</strong>：外部漂移 + 执行器饱和或初始已轻微越界时 QP 才真不可行，此时紧急置零并锁存，<strong>绝不能静默放行</strong>。</li>
+</ul>
+<h2 id="_3">对工作的价值</h2>
+<ol>
+<li><strong>（P0）DUCK/asa 守卫红线与 CBF 的同构与升级路径</strong>：我们的"±12° 红线、|pitch| 达 10° 即冻结指令保力矩"本质是 h(x) = 12° − |pitch| 的一阶 CBF + <strong>离散档位的 fail-closed</strong>。按本篇结论，三档升级：</li>
+<li>A 现状：≥10° 二元冻结（最保守，相当于 α→∞ 的阶梯近似）</li>
+<li>B 分级软修正：10°~12° 之间按线性/二次插值<strong>最小缩放</strong>动作幅值，≥12° 才冻结——QP 的"最小偏离"思想，避免冻结本身成为扰动源</li>
+<li>C 训练期 barrier 奖励 + 运行期滤波：按 CBF-RL 双机制，让策略学会不触红线，而不只是被守卫拦住</li>
+<li>配套：真机台账新增<strong>干预率/干预时长</strong>独立指标（filter reliance），与摔倒率分开统计——这是 12-17 比较研究的直接方法论。</li>
+<li><strong>（P1）滤波器按任务分流，与"先学会摔"不矛盾</strong>：比较研究的"探索受限"效应意味着训练期滤波器对<strong>站立/抗扰</strong>任务有利（少浪费摔倒样本），对<strong>跌倒恢复</strong>任务有害（恢复策略恰恰要探索"不安全"状态）。我们的训练配方里站立线与恢复线应区别对待：站立线可加 CBF-RL 式 barrier 奖励，恢复线禁止训练期滤波。</li>
+<li><strong>（P1）参数是场地特异的</strong>：<em>Not an Accident</em> 的教训直接映射到真机测试——换场地/换任务必须重标 α/ε（对应我们的 10° 介入阈与 45° 判倒阈），不存在"设一次永久有效"。</li>
+<li><strong>（P2）军民标准融合素材</strong>：ISSf-CBF 的"运动学层保证 + 保守调参转移到全阶动力学"与航空的"分离与隔离保证 + 安全系数保守化"同构，可作融合报告的系统安全章节对照例。</li>
+<li><strong>（P2）InteR-VLA 启示</strong>：若真机长期带守卫运行，后续采集演示/训练数据必须覆盖"被守卫干预后"的状态，否则守卫自己制造分布漂移。</li>
+</ol>
+<h2 id="actionable-insights">Actionable Insights</h2>
+<ul>
+<li>守卫升级先做 B 档（10°~12° 线性缩放），成本低、可回退（阈值不变，只改介入曲线），真机目测验收"接近红线时动作变柔而非突然僵住"。</li>
+<li>评估表增加两列：干预次数/总步数、连续干预最长时长；站立训练对比"带 barrier 奖励 vs 不带"两组的干预率曲线。</li>
+<li>跟踪资源：CBF-RL 官方导航示例代码、cbfkit（JAX，CBF + MPPI + safe-RL 层）、Acc-CBF-QP 开源全链（含状态估计 + 扰动观测器）。</li>
+<li>每季度扫一次 arXiv <code>ti:"safety filter" AND abs:humanoid</code>，该子方向 2026 下半年月均 2-3 篇，迭代快。</li>
+</ul>
+<h2 id="_4">关键风险与盲点</h2>
+<ul>
+<li><strong>"部署无滤波器仍安全"是经验性而非形式保证</strong>（社区复现级）：CBF-RL/HULK 的安全性在训练中被内化，但没有任何定理保证策略在 OOD 状态下仍满足 barrier 条件——与 09-24 验证器笔记"没有免费的检验器"同一警告。</li>
+<li><strong>Acc-CBF-QP 的 H1 数据</strong>来自厂商合作单机，跨平台可复现性未验证（官方声明级，未独立复现）。</li>
+<li><strong>比较研究仅 2D 导航域</strong>（官方数据，但域窄）：其"滤波依赖"结论对高维足式控制是否成立未验证，外推需谨慎。</li>
+<li><strong>学习型滤波器（safety critic / HJ-latent / WMPSF）自身是神经网络</strong>，其失效模式不如 QP 可审计；WMPSF 的"可检视解释"只是 rollout 回放，不是形式证明。</li>
+<li>本篇未深入：Q-CBF（Oh et al.，对抗扰动策略联合训练）、离散时间 CBF 的采样时间稳定性界、多约束 QP 的实时性预算（H1 19-DoF 的求解频率未查）。</li>
+</ul>
+<h2 id="_5">一页速查</h2>
+<blockquote>
+<p><strong>CBF 接入 RL 三条路</strong>：训练期内化（CBF-RL/HULK，部署零外挂，但安全是经验性的）｜运行时 QP 外挂（Acc-CBF-QP，H1 违规 −92%，参数场地特异、可被攻击）｜学习型滤波（safety critic / HJ-latent / 世界模型，不写 h 不要导数，但难审计）。<br />
+<strong>评估双轴铁律</strong>：CBF 合规率 × 滤波依赖度，二者不可互相替代。<br />
+<strong>参数三坑</strong>：α 小早介入、过大离散下贴边；对称走廊死锁；不可行必 fail-closed。<br />
+<strong>对我们的映射</strong>：10° 冻结 = 阶梯 CBF；升级 B 档线性缩放 → C 档训练期 barrier 奖励；站立线可加、恢复线禁加；守卫干预后的状态要进训练分布。</p>
+</blockquote>
+<h2 id="_6">待深入</h2>
+<ul>
+<li>Q-CBF 与对抗扰动策略联合训练（与 12-20 推扰恢复线交叉）</li>
+<li>离散时间 CBF（采样周期 vs α 上界）——直接决定我们 50 Hz 控制环下 10° 阈是否够裕度</li>
+<li>HJ 可达性在高维（≥19 DoF）的计算预算与 latent 压缩代价</li>
+</ul>
+<h2 id="_7">来源列表</h2>
+<ul>
+<li>CBF-RL: Safety Filtering RL in Training with CBFs, arXiv 2510.14959 (ICRA 2026) — https://arxiv.org/abs/2510.14959</li>
+<li>HULK: Learning Whole-Body Forceful Loco-Manipulation for Humanoids, arXiv 2610.08970 — https://arxiv.org/abs/2610.08970</li>
+<li>Safe Execution of RL Policies via Acceleration-Based CBF-QP, arXiv 2607.14488 — https://arxiv.org/abs/2607.14488</li>
+<li>SHIELD: Safety on Humanoids via CBFs In Expectation on Learned Dynamics, arXiv 2505.11494 — https://arxiv.org/abs/2505.11494</li>
+<li>安全攸关全身控制 ISSf-CBF 人形机器人, arXiv 2605.25546 — https://arxiv.org/abs/2605.25546</li>
+<li>Safe RL with Receding-Horizon Safety Critic and Differentiable Action Shields, arXiv 2610.20255 — https://arxiv.org/abs/2610.20255</li>
+<li>Latent Safety Filtering for Humanoid Locomotion Using HJ Reachability, arXiv 2611.36684 — https://arxiv.org/abs/2611.36684</li>
+<li>World Model Predictive Safety Filtering, arXiv 2612.06735 — https://arxiv.org/abs/2612.06735</li>
+<li>Sim2CBF, arXiv 2611.22954 — https://arxiv.org/abs/2611.22954</li>
+<li>How To Integrate CBFs into RL for Safe Robot Navigation: A Comparative Study, arXiv 2612.17736 — https://arxiv.org/abs/2612.17736</li>
+<li>Not an Accident: Exploiting Safety Filter Inadequacy in Humanoid Robots, arXiv 2610.31923 — https://arxiv.org/abs/2610.31923</li>
+<li>Intervention-Robust VLA, arXiv 2611.28289 — https://arxiv.org/abs/2611.28289</li>
+<li>Datawhale《Dive into Embodied AI》CBF-QP 实时安全滤波仿真沙盒 — https://datawhalechina.github.io/dive-into-embodied-ai/docs/practices/robot-arm/cbf-safety-filter-sandbox</li>
+<li>ACE Journal: Safe Exploration via CBFs for Legged Robots — https://www.acejournal.org/2025/12/16/safe-exploration-control-barrier-functions-legged-robots.html</li>
+</ul>
+</body>
+</html>
